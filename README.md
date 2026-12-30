@@ -49,7 +49,29 @@ bun run dev
 | `bun run package` | 构建当前平台的应用安装包 |
 | `bun run package --bundles app` | 仅构建 macOS 应用，输出到 `src-tauri/target/release/bundle/macos/Tapling.app` |
 
-macOS 本地构建默认使用临时签名，未经公证。重新签名或移动应用后，系统可能要求重新授权。
+### macOS 本地打包与输入监控
+
+反复打包时，请用同一张证书签名。临时签名（`-`）用代码哈希识别程序，修改代码后，系统可能无法把新版和原来的「输入监控」授权对应起来。仅保持应用名称和 Bundle ID 不变仍可能失效。
+
+1. 首次打包前，打开「钥匙串访问 → 证书助理 → 创建证书」，名称填 `Tapling Local Code Signing`，身份类型选「自签名根证书」，证书类型选「代码签名」。保存在登录钥匙串，在证书的「信任」中仅将「代码签名」设为「始终信任」。
+2. 运行 `security find-identity -v -p codesigning`，确认能看到该有效身份。保留证书及私钥，同名重建也会改变身份。不要把私钥提交到仓库。
+3. 运行 `bun run package --bundles app`。Tauri 会用这张证书签署 `tapling-input` 和 `Tapling.app`。退出旧版，覆盖安装到固定位置（例如 `/Applications/Tapling.app`），再从该位置启动。
+4. 从旧版 Pet 或临时签名迁移时，可能需要重新授权一次。若开关已打开但键盘仍无响应，退出应用，在「系统设置 → 隐私与安全性 → 输入监控」移除旧条目，重新打开新版并开启全局键鼠响应，按系统提示授权并重启应用。
+
+可用以下命令检查安装版。比较两次构建的 `designated` 规则，主程序和辅助程序各自的标识与证书指纹应保持稳定。
+
+```sh
+app=/Applications/Tapling.app
+codesign --verify --deep --strict --verbose "$app"
+codesign -dr - "$app"
+codesign -dr - "$app/Contents/MacOS/tapling-input"
+```
+
+本地自签名未经 Apple 公证，仅适合本机使用。已有其他签名身份时，可通过下面的命令覆盖默认值。仅临时试用时可将证书名称换成 `-`，重新打包后可能需要再次授权。开发命令 `bun run dev` 不使用安装包签名。
+
+```sh
+bun run package --bundles app --config '{"bundle":{"macOS":{"signingIdentity":"你的证书名称"}}}'
+```
 
 ## 添加套装
 
