@@ -4,7 +4,7 @@ import { LookHistory, randomLook } from '../storage/wardrobe'
 import { actor, currentCharacter, characters, skins } from '../characters/registry'
 import { effectColors, hearts } from '../engine/effects/colors'
 import { MASCOT_PERSONALITIES } from '../engine/behavior/personalities'
-import type { MascotLoadout } from '../shared/types'
+import type { MascotLoadout, PreviewMove, InteractionOptions } from '../shared/types'
 import {
   clearOutfit,
   clearSlot,
@@ -32,7 +32,6 @@ import { inputSettings } from './inputSettings'
 import { startupSettings } from './startupSettings'
 import { version } from '../../src-tauri/tauri.conf.json'
 import { lookOf, matches, searchPresets, type Look, type Slot } from '../shared/look'
-import type { PreviewMove, InteractionOptions } from '../shared/types'
 
 const zh: Record<string, string> = {
   // 帽子
@@ -138,6 +137,8 @@ const labels = {
 }
 
 const intensity = { full: t('完整', 'Full'), subtle: t('轻微', 'Subtle'), off: t('关闭', 'Off') }
+const SPECIAL_VIEWS = new Set(['favorites', 'recent', 'custom'])
+
 function action(parent: HTMLElement, label: string, handler: () => void, className = 'action') {
   const button = element(parent, 'button', className, label)
   button.ariaLabel = label
@@ -154,9 +155,12 @@ export function settingsPanel(
   let character = currentCharacter
   const root = document.body
   root.className = 'panel'
+
+  // 左侧实时预览舞台
   const stage = element(root, 'aside', 'stage')
   canvas.ariaLabel = t('桌宠预览', 'Tapling preview')
   stage.append(canvas)
+
   const bar = element(stage, 'div', 'capsule')
   const rankBadge = element(bar, 'span', 'capsule-rank')
   rankBadge.hidden = true
@@ -169,26 +173,29 @@ export function settingsPanel(
   }
 
   const shuffleMode = () => (localStorage.getItem(characterKey('shuffle')) === 'mix' ? 'mix' : 'popular')
+  const splitShuffle = element(bar, 'div', 'split-tool')
   const shuffle = action(
-    bar,
+    splitShuffle,
     t('随机一套', 'Shuffle'),
     () => {
       const outfit = randomLook(lookOf(loadout()), shuffleMode())
       apply(outfit, actor.presets.find((p) => matches(p.look, outfit))?.id)
     },
-    'tool',
+    'split-main',
   )
+  shuffle.innerHTML = icon('shuffle')
+
   const modes = element(stage, 'div', 'shuffle-menu')
   modes.hidden = true
   const choose = action(
-    bar,
+    splitShuffle,
     t('随机模式', 'Shuffle mode'),
     () => {
       modes.hidden = !modes.hidden
     },
-    'choose-mode',
+    'split-caret',
   )
-  choose.textContent = '⌄'
+  choose.innerHTML = icon('chevron')
   choose.title = choose.ariaLabel!
   for (const id of ['popular', 'mix'] as const) {
     const b = action(
@@ -202,10 +209,7 @@ export function settingsPanel(
     )
     b.dataset.mode = id
   }
-  document.addEventListener('pointerdown', (e) => {
-    if (e.target instanceof Node && !modes.contains(e.target) && !choose.contains(e.target))
-      modes.hidden = true
-  })
+
   const undo = action(
     bar,
     t('撤销', 'Undo'),
@@ -215,37 +219,47 @@ export function settingsPanel(
     },
     'tool',
   )
-  shuffle.innerHTML = icon('shuffle')
   undo.innerHTML = icon('undo')
-  for (const button of [shuffle, undo]) button.title = button.ariaLabel!
+  undo.title = undo.ariaLabel!
 
+  // 中间极简图标导航轨（60px，悬停显示右侧提示）
   const nav = element(root, 'nav', 'rail')
   nav.ariaLabel = t('桌宠设置', 'Tapling settings')
-  const profile = element(nav, 'div', 'profile')
-  profile.innerHTML = icon('skin')
-  const display = element(profile, 'span', 'role-name')
-  const roleMenu = element(nav, 'div', 'role-menu')
-  roleMenu.hidden = true
-  for (const [id, def] of Object.entries(characters)) {
-    action(roleMenu, t(def.name, def.english), () => {
-      roleMenu.hidden = true
-      if (selectCharacter(id)) changed()
-    })
-  }
-  const more = action(
-    profile,
-    t('更多角色', 'More characters'),
-    () => {
-      if (roleMenu.childElementCount > 1) roleMenu.hidden = !roleMenu.hidden
-      else notice.hidden = !notice.hidden
-    },
-    'more',
-  )
-  more.textContent = '+'
-  more.title = more.ariaLabel!
-  const notice = element(nav, 'span', 'notice', t('目前只有猫咪', 'Only Cat is available'))
-  notice.hidden = true
 
+  const roleWrap = element(nav, 'div', 'role-wrap')
+  const roleButton = action(
+    roleWrap,
+    t('切换角色', 'Switch character'),
+    () => {
+      const open = rolePopover.hidden
+      rolePopover.hidden = !open
+      roleWrap.classList.toggle('is-open', open)
+    },
+    'role-trigger',
+  )
+  roleButton.innerHTML = icon('skin')
+
+  const rolePopover = element(roleWrap, 'div', 'role-popover')
+  rolePopover.hidden = true
+  const roleEntries = Object.entries(characters)
+  if (roleEntries.length > 1) {
+    for (const [id, def] of roleEntries) {
+      action(rolePopover, t(def.name, def.english), () => {
+        closeRolePopover()
+        if (selectCharacter(id)) changed()
+      })
+    }
+  } else {
+    element(rolePopover, 'strong', 'role-popover-title', t(actor.name, actor.english))
+    element(rolePopover, 'p', 'role-popover-note', t('更多角色敬请期待', 'More characters coming soon'))
+  }
+
+  function closeRolePopover() {
+    rolePopover.hidden = true
+    roleWrap.classList.remove('is-open')
+  }
+
+  // 右侧内容区
   const pane = element(root, 'main', 'pane')
   const header = element(pane, 'header', 'toolbar')
   const heading = element(header, 'h1', '')
@@ -256,34 +270,52 @@ export function settingsPanel(
   let slot: Slot = actor.slots[0]
   let query = ''
   let category = ''
+  let closeThemeMenu: (() => void) | undefined
 
+  element(nav, 'div', 'rail-divider')
   for (const id of Object.keys(pages) as Page[]) {
-    if (id === 'kits' || id === 'effects')
-      element(nav, 'h2', '', id === 'kits' ? t('猫咪', 'Cat') : t('系统', 'System'))
+    if (id === 'effects') element(nav, 'div', 'rail-divider')
     const button = action(nav, pages[id], () => show(id), 'tab')
-    button.innerHTML = icon(id) + pages[id]
+    button.innerHTML = icon(id)
+    button.dataset.tip = pages[id]
     tabs.set(id, button)
   }
+
+  document.addEventListener('pointerdown', (e) => {
+    const target = e.target
+    if (!(target instanceof Node)) return
+    if (!modes.contains(target) && !choose.contains(target)) modes.hidden = true
+    if (!roleWrap.contains(target)) closeRolePopover()
+    const filterEl = pane.querySelector('.theme-filter')
+    if (filterEl && !filterEl.contains(target)) closeThemeMenu?.()
+  })
 
   root.onmousedown = (e) => {
     if (
       e.button === 0 &&
       e.target instanceof Element &&
       e.target.closest('.toolbar,.rail,.stage') &&
-      !e.target.closest('button,input,canvas,select')
+      !e.target.closest('button,input,canvas,select,.role-popover,.theme-menu')
     )
       void invoke('drag')
   }
   root.oncontextmenu = (e) => e.preventDefault()
   window.addEventListener('keydown', (e) => {
     if (document.querySelector('dialog[open]')) return
-    if (e.key === 'Escape' && !roleMenu.hidden) {
-      roleMenu.hidden = true
-      return
-    }
-    if (e.key === 'Escape' && !modes.hidden) {
-      modes.hidden = true
-      return
+    if (e.key === 'Escape') {
+      if (!modes.hidden) {
+        modes.hidden = true
+        return
+      }
+      if (!rolePopover.hidden) {
+        closeRolePopover()
+        return
+      }
+      const themeMenu = pane.querySelector<HTMLElement>('.theme-menu')
+      if (themeMenu && !themeMenu.hidden) {
+        closeThemeMenu?.()
+        return
+      }
     }
     if (e.key === 'Escape' || (e.metaKey && e.key === 'w')) {
       if (
@@ -317,7 +349,8 @@ export function settingsPanel(
 
   function show(id: Page) {
     current = id
-    notice.hidden = true
+    closeRolePopover()
+    closeThemeMenu?.()
     for (const [key, button] of tabs) button.setAttribute('aria-current', String(key === id))
     heading.textContent = pages[id]
     content.scrollTop = 0
@@ -329,6 +362,8 @@ export function settingsPanel(
     const y = content.scrollTop
     const value = loadout()
     const look = lookOf(value)
+    closeThemeMenu = undefined
+
     if (character !== currentCharacter) {
       character = currentCharacter
       history = new LookHistory()
@@ -336,8 +371,15 @@ export function settingsPanel(
       query = category = ''
       document.querySelector('dialog')?.close()
     }
-    display.textContent = t(actor.name, actor.english)
-    nav.querySelector('h2')!.textContent = display.textContent
+
+    const activeRoleLabel = t(actor.name, actor.english)
+    roleButton.dataset.tip = activeRoleLabel
+    roleButton.ariaLabel = activeRoleLabel
+    if (roleEntries.length <= 1) {
+      const titleNode = rolePopover.querySelector('.role-popover-title')
+      if (titleNode) titleNode.textContent = activeRoleLabel
+    }
+
     tabs.get('outfit')!.hidden = !actor.slots.length
     tabs.get('paw')!.hidden = !actor.interactions.some((item) => Object.hasOwn(actor.options, item.field))
     if (current === 'paw' && tabs.get('paw')!.hidden) {
@@ -348,10 +390,12 @@ export function settingsPanel(
       show('kits')
       return
     }
+
     for (const b of modes.querySelectorAll('button'))
       b.setAttribute('aria-pressed', String(b.dataset.mode === shuffleMode()))
     shuffle.title =
       shuffleMode() === 'mix' ? t('盲盒自由混搭', 'Mix & match') : t('随机热门套装', 'Popular looks')
+
     history.observe(look)
     const custom = getCustomPresets()
     const kit = actor.presets.find((p) => matches(p.look, look)) ?? custom.find((p) => matches(p.look, look))
@@ -391,7 +435,6 @@ export function settingsPanel(
       button.style.setProperty('--backdrop', actor.skins[previewLook.skin].backdrop)
       element(button, 'span', 'caption', label)
       button.setAttribute('aria-pressed', String(selected))
-      button.title = label
       if (selected) element(button, 'span', 'tick').innerHTML = icon('check')
       return button
     }
@@ -442,8 +485,12 @@ export function settingsPanel(
             },
             item,
           )
-        action(header, t('保存搭配', 'Save look'), () => manage(), 'mini primary-link')
-        const searchWrap = element(header, 'div', 'search-wrap')
+
+        const toolbarActions = element(header, 'div', 'toolbar-actions')
+        const saveBtn = action(toolbarActions, t('保存搭配', 'Save look'), () => manage(), 'btn-pill accent')
+        saveBtn.innerHTML = icon('save') + `<span>${t('保存搭配', 'Save look')}</span>`
+
+        const searchWrap = element(toolbarActions, 'div', 'search-wrap')
         searchWrap.innerHTML = icon('search')
         const search = element(searchWrap, 'input', 'search')
         search.type = 'search'
@@ -451,54 +498,120 @@ export function settingsPanel(
         search.placeholder = t('搜索套装或编号', 'Search name or #')
         search.ariaLabel = search.placeholder
 
-        const favorites = getFavorites(custom)
-        const recent = getRecent(custom)
+        const favorites = getFavorites()
+        const recent = getRecent()
         const library = { favorites, recent, custom }
-        const special: Record<string, string> = {
-          favorites: t('收藏', 'Favorites'),
-          recent: t('最近', 'Recent'),
-          custom: t('我的衣橱', 'My closet'),
-        }
-        const categories = [
-          '',
-          'favorites',
-          'recent',
-          'custom',
-          ...new Set(actor.presets.map((k) => k.category)),
+        const themeCategories = [...new Set(actor.presets.map((k) => k.category))]
+        const isThemeActive = Boolean(category && !SPECIAL_VIEWS.has(category))
+
+        // 固定单行筛选栏：左侧 4 项个人主视图，右侧可扩展主题下拉筛选器
+        const filterBar = element(content, 'div', 'filter-bar')
+
+        const viewTabs = element(filterBar, 'div', 'view-tabs')
+        viewTabs.setAttribute('role', 'tablist')
+        viewTabs.ariaLabel = t('视图筛选', 'Filter views')
+
+        const fixedViews: readonly [string, string][] = [
+          ['', t('全部', 'All')],
+          ['favorites', t('收藏', 'Favorites')],
+          ['recent', t('最近', 'Recent')],
+          ['custom', t('我的衣橱', 'Closet')],
         ]
-        const pillBar = element(content, 'div', 'pills')
-        pillBar.setAttribute('role', 'tablist')
-        pillBar.ariaLabel = t('分类筛选', 'Filter by category')
-        const pillButtons = new Map<string, HTMLButtonElement>()
-        for (const cat of categories) {
-          const count =
-            cat === 'favorites'
-              ? favorites.length
-              : cat === 'recent'
-                ? recent.length
-                : cat === 'custom'
-                  ? custom.length
-                  : cat
-                    ? actor.presets.filter((p) => p.category === cat).length
-                    : actor.presets.length
-          const label = special[cat] ?? (cat ? t(cat, categoryEn[cat] ?? cat) : t('全部', 'All'))
-          const pill = element(pillBar, 'button', 'pill')
-          pill.setAttribute('role', 'tab')
-          pill.setAttribute('aria-selected', String(category === cat))
-          pill.setAttribute('aria-pressed', String(category === cat))
-          pill.ariaLabel = label
-          element(pill, 'span', '', label)
-          element(pill, 'em', 'pill-count', String(count))
-          pill.onclick = () => {
-            category = cat
-            for (const [k, btn] of pillButtons) {
-              btn.setAttribute('aria-pressed', String(k === cat))
-              btn.setAttribute('aria-selected', String(k === cat))
-            }
+        const viewButtons = new Map<string, HTMLButtonElement>()
+        for (const [id, label] of fixedViews) {
+          const count = searchPresets(actor.presets, '', id, library).length
+          const btn = element(viewTabs, 'button', 'view-tab')
+          btn.setAttribute('role', 'tab')
+          const active = id === '' ? category === '' || isThemeActive : category === id
+          btn.setAttribute('aria-selected', String(active))
+          btn.setAttribute('aria-pressed', String(active))
+          btn.ariaLabel = label
+          element(btn, 'span', '', label)
+          if (count > 0 || id === '') element(btn, 'em', 'tab-count', String(count))
+          btn.onclick = () => {
+            category = id
+            closeThemeMenu?.()
+            syncFilterUI()
             results()
           }
-          pillButtons.set(cat, pill)
+          viewButtons.set(id, btn)
         }
+
+        const themeFilter = element(filterBar, 'div', 'theme-filter')
+        const themeBtn = element(themeFilter, 'button', 'theme-trigger')
+        themeBtn.ariaLabel = t('主题筛选', 'Filter by theme')
+        themeBtn.setAttribute('aria-haspopup', 'listbox')
+        themeBtn.setAttribute('aria-expanded', 'false')
+
+        const themeClear = action(
+          themeFilter,
+          t('清除主题筛选', 'Clear theme filter'),
+          () => {
+            category = ''
+            closeThemeMenu?.()
+            syncFilterUI()
+            results()
+          },
+          'theme-clear',
+        )
+        themeClear.innerHTML = icon('close')
+        themeClear.title = themeClear.ariaLabel!
+
+        const themeMenu = element(themeFilter, 'div', 'theme-menu')
+        themeMenu.setAttribute('role', 'listbox')
+        themeMenu.hidden = true
+
+        closeThemeMenu = () => {
+          themeMenu.hidden = true
+          themeBtn.setAttribute('aria-expanded', 'false')
+        }
+
+        themeBtn.onclick = () => {
+          const open = themeMenu.hidden
+          themeMenu.hidden = !open
+          themeBtn.setAttribute('aria-expanded', String(open))
+        }
+
+        const themeOptions = new Map<string, HTMLButtonElement>()
+        for (const cat of ['', ...themeCategories]) {
+          const label = cat ? t(cat, categoryEn[cat] ?? cat) : t('全部主题', 'All themes')
+          const count = searchPresets(actor.presets, '', cat, library).length
+          const opt = element(themeMenu, 'button', 'theme-option')
+          opt.setAttribute('role', 'option')
+          opt.ariaLabel = label
+          element(opt, 'span', '', label)
+          element(opt, 'em', 'tab-count', String(count))
+          opt.onclick = () => {
+            category = cat
+            closeThemeMenu?.()
+            syncFilterUI()
+            results()
+          }
+          themeOptions.set(cat, opt)
+        }
+
+        function syncFilterUI() {
+          const themeOn = Boolean(category && !SPECIAL_VIEWS.has(category))
+          for (const [id, btn] of viewButtons) {
+            const active = id === '' ? category === '' || themeOn : category === id
+            btn.setAttribute('aria-selected', String(active))
+            btn.setAttribute('aria-pressed', String(active))
+          }
+          const currentThemeLabel = themeOn
+            ? t(category, categoryEn[category] ?? category)
+            : t('主题', 'Themes')
+          themeBtn.innerHTML =
+            icon('filter') + `<span>${currentThemeLabel}</span>` + (themeOn ? '' : icon('chevron'))
+          themeBtn.setAttribute('aria-pressed', String(themeOn))
+          themeFilter.classList.toggle('has-theme', themeOn)
+          themeClear.hidden = !themeOn
+          for (const [cat, opt] of themeOptions) {
+            const selected = themeOn ? cat === category : cat === ''
+            opt.setAttribute('aria-selected', String(selected))
+            opt.setAttribute('aria-pressed', String(selected))
+          }
+        }
+        syncFilterUI()
 
         const grid = element(content, 'div', 'grid')
         function results() {
@@ -520,26 +633,19 @@ export function settingsPanel(
               const badge = element(button, 'span', 'rank', '#' + item.rank)
               if (item.rank <= 3) badge.classList.add('top-' + item.rank)
             }
-            // 收藏不改变穿搭。只更新当前按钮和计数，避免重建 30 张画布。
-            const heart = element(tile, 'button', 'favorite')
+            const liked = favorites.includes(item.id)
+            const heart = action(
+              tile,
+              (liked ? t('取消收藏', 'Unfavorite ') : t('收藏', 'Favorite ')) + label,
+              () => {
+                toggleFavorite(item.id)
+                render()
+              },
+              'favorite',
+            )
             heart.innerHTML = icon('heart')
-            function paintHeart(liked: boolean) {
-              heart.ariaLabel = (liked ? t('取消收藏', 'Unfavorite ') : t('收藏', 'Favorite ')) + label
-              heart.setAttribute('aria-pressed', String(liked))
-              heart.title = heart.ariaLabel
-            }
-            paintHeart(favorites.includes(item.id))
-            heart.onclick = () => {
-              const liked = toggleFavorite(item.id)
-              if (liked) favorites.unshift(item.id)
-              else favorites.splice(favorites.indexOf(item.id), 1)
-              paintHeart(liked)
-              pillButtons.get('favorites')!.querySelector('em')!.textContent = String(favorites.length)
-              if (category === 'favorites') {
-                tile.remove()
-                if (!grid.childElementCount) results()
-              }
-            }
+            heart.setAttribute('aria-pressed', String(liked))
+            heart.title = heart.ariaLabel!
             if (!item.rank) {
               const edit = action(tile, t('管理', 'Manage ') + label, () => manage(item), 'manage')
               edit.textContent = '•••'
@@ -554,12 +660,7 @@ export function settingsPanel(
                 : category === 'favorites'
                   ? t('点击套装卡片上的爱心即可收藏。', 'Use the heart on a look to add it here.')
                   : t('穿戴过的最近 8 套会出现在这里。', 'Your last eight looks appear here.')
-            element(
-              empty,
-              'p',
-              'hint',
-              query || !special[category] ? t('未找到匹配的套装', 'No matches') : hint,
-            )
+            element(empty, 'p', 'hint', query || !SPECIAL_VIEWS.has(category) ? t('未找到匹配的套装', 'No matches') : hint)
           }
         }
         search.oninput = () => {
@@ -574,7 +675,7 @@ export function settingsPanel(
         break
       case 'outfit': {
         const segments = element(content, 'div', 'segmented')
-        const tools = element(header, 'div', 'outfit-tools')
+        const tools = element(header, 'div', 'toolbar-actions')
         action(
           tools,
           t('清空', 'Reset ') + labels[slot],
@@ -582,7 +683,7 @@ export function settingsPanel(
             clearSlot(slot)
             changed()
           },
-          'mini',
+          'btn-pill',
         ).disabled = look[slot] === actor.defaultLook[slot]
         action(
           tools,
@@ -591,9 +692,9 @@ export function settingsPanel(
             clearOutfit()
             changed()
           },
-          'mini',
+          'btn-pill',
         ).disabled = actor.slots.every((k) => look[k] === actor.defaultLook[k])
-        action(
+        const saveOutfitBtn = action(
           tools,
           t('保存搭配', 'Save look'),
           () =>
@@ -602,8 +703,10 @@ export function settingsPanel(
               query = ''
               show('kits')
             }),
-          'mini primary-link',
+          'btn-pill accent',
         )
+        saveOutfitBtn.innerHTML = icon('save') + `<span>${t('保存搭配', 'Save look')}</span>`
+
         for (const key of actor.slots) {
           const btn = action(segments, labels[key], () => {
             slot = key
@@ -655,7 +758,12 @@ export function settingsPanel(
       case 'paw': {
         const interactions = group(t('与' + actor.name + '玩耍', 'Play with ' + actor.english))
         for (const item of actor.interactions)
-          toggle(interactions, t(item.name, item.english), t(item.description, item.hint), item.field)
+          toggle(
+            interactions,
+            t(item.name, item.english),
+            t(item.description, item.hint),
+            item.field,
+          )
         break
       }
       case 'effects': {

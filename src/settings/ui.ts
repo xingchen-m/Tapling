@@ -11,6 +11,10 @@ export function skinName(id: keyof typeof actor.skins) {
 
 const paths = {
   heart: 'M12 21 3.5 12.6C-2 6.7 5.5-1 12 5.9 18.5-1 26 6.7 20.5 12.6Z',
+  save: 'M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v17l-6-4-6 4V4Z',
+  filter: 'M3 5h18l-7 8v5l-4 2v-7L3 5Z',
+  chevron: 'm6 9 6 6 6-6',
+  close: 'M6 6l12 12M18 6 6 18',
   kits: 'm12 2 3 6.6 7.1 1-5.2 5.1 1.2 7.1L12 18.3l-6.2 3.5L7 14.7 1.8 9.6l7.1-1z',
   shuffle: 'M3 6h3c5 0 6 12 11 12h4m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3',
   undo: 'M4 4v6h6M4 10a8.5 8.5 0 1 1 1 7',
