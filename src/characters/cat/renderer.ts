@@ -1,4 +1,7 @@
 import type { MascotHit, DeskHitTest } from '../../engine/geometry'
+import { drawSurprise } from './actions/surprises'
+import { isComputer, layout, hitComputer, paintComputer, paintFeedback } from './desktop/computer'
+import { Computer } from './desktop/controller'
 import { temperament } from './options'
 // 角色和道具共用绘制时的轮廓做画布命中检测。
 import type { MascotSnapshot } from './brain'
@@ -87,6 +90,33 @@ function deskPose(snap: MascotSnapshot, opts: RenderOptions, play: PlayPose) {
     pose.tilt += 0.042 * side + 0.05 * x
     pose.y += impact * 0.036 - spring * 0.026 + y * 0.024
     pose.squash += impact * 0.038
+    const effort = smooth(snap.comboHeat) * (snap.computer?.settings.combo === false ? 0.4 : 1)
+    switch (snap.personality) {
+      case 'curious':
+        pose.lookY += effort * 0.66
+        pose.lookX += side * 0.39
+        pose.tilt += side * 0.06
+        break
+      case 'playful':
+        pose.x += side * 0.036
+        pose.tilt += effort * side * 0.08
+        break
+      case 'lively':
+        pose.y -= spring * 0.078
+        pose.squash += 0.036 * impact
+        pose.x += side * 0.044
+        break
+      case 'laidBack':
+        pose.y += 0.062 * effort
+        pose.tilt -= 0.06 * effort
+        pose.leftEye = pose.rightEye = 0.88 - effort * 0.18
+        break
+      case 'aloof':
+        pose.tilt *= 0.3
+        pose.lookY += 0.3 * effort
+        pose.leftEye = pose.rightEye = 0.84
+        break
+    }
     if (shy) {
       // 连打时缩肩睁眼，前爪仍然完全服从实际键鼠。
       const tension = smooth((snap.comboHeat - 0.3) / 0.5)
@@ -151,13 +181,12 @@ function resolvePaws(opts: RenderOptions, play: PlayPose) {
         x: side < 0 ? -0.58 : 0.56,
         y: 0.41 + (opts.reducedMotion ? 0 : Math.sin(opts.time * 16) * 0.022 * -side),
         press: 0,
-
-        roll: 0,
       }
     return playPaw(play, side)
   }
   return { left: pose(-1), right: pose(1) }
 }
+const idleComputer = new Computer().frame(0)
 const head = { x: 0.04, y: -0.5 }
 const neck = { x: 0.04, y: 0.1 }
 
@@ -180,7 +209,55 @@ export function renderMascotScene(
   const play = playPose(snap, !!opts.reducedMotion)
   const pose = deskPose(snap, opts, play)
   const cat = snap.cat
-  const atTable = !dragActive && !snap.pastime
+  const surprise = !opts.reducedMotion && !dragActive ? snap.surprise : undefined
+  if (surprise) {
+    const { kind, weight, beat } = surprise
+    if (kind === 'dance') {
+      pose.tilt += beat * 0.175
+      pose.y += Math.abs(beat) * 0.067
+    }
+    if (kind === 'bow') {
+      pose.y += weight * 0.08
+      pose.tilt -= weight * 0.15
+      pose.leftEye *= 1 - weight
+      pose.rightEye *= 1 - weight
+    }
+    if (kind === 'hop') {
+      pose.y -= Math.max(0, beat) * 0.16
+      pose.squash += Math.max(0, -beat) * 0.12
+    }
+    if (kind === 'fish' || kind === 'fortune') {
+      pose.lookX = weight
+      pose.lookY = -0.88 * weight
+      pose.tilt += beat * 0.056
+    }
+    if (kind === 'pillow') {
+      pose.y += weight * 0.086
+      pose.tilt += weight * 0.19
+    }
+  }
+  const touch = !opts.reducedMotion && !dragActive ? snap.touch : undefined
+  if (touch) {
+    pose.x += touch.lean
+    pose.y -= touch.lift
+    pose.tilt += touch.lean * 1.32
+    pose.squash += touch.tuck
+    pose.leftEye *= 1 - touch.blink
+    pose.rightEye *= 1 - touch.blink
+  }
+  const board = isComputer(opts.outfit?.desk) ? opts.outfit.desk : undefined
+  const device = snap.computer ?? idleComputer
+  const station = board && layout(device, !!opts.reducedMotion)
+  const returning = snap.pastime?.returning ? snap.pastime : undefined
+  const atTable = !board && !dragActive && (!snap.pastime || !!returning)
+  if (snap.work && !dragActive) {
+    pose.tilt += snap.work.tilt
+    pose.y -= snap.work.lift
+    pose.lookX += snap.work.glance
+    pose.lookY -= 4 * snap.work.lift
+    pose.leftEye *= 1 - snap.work.blink
+    pose.rightEye *= 1 - snap.work.blink
+  }
   if (snap.gesture && !dragActive) {
     const { look, lift, blink } = snap.gesture
     pose.lookX = look
@@ -193,7 +270,7 @@ export function renderMascotScene(
   pose.y += 0.18 * cat.hide + 0.255 * cat.hide ** 2 + 0.357 * cat.hide ** 5
   pose.x += slide * 0.215 + cat.sway * 0.061 * (1 - slide)
   pose.tilt += cat.sway * 0.098 * (1 - cat.hide) - 0.16 * cat.hide
-  const cutoff = atTable ? CAT_DESK_Y : undefined
+  const cutoff = atTable || (board && cat.hide > 0) ? CAT_DESK_Y : undefined
   // 待机逐渐转为慢呼吸，用真实闲置时长取相位，睡眠降帧后仍保持原来的呼吸周期。
   const rest =
     !snap.activity && (snap.expression === 'drowsy' || snap.expression === 'sleep') && !dragActive
@@ -205,7 +282,7 @@ export function renderMascotScene(
   pose.tilt -= rest * 0.054
   pose.y += rest * 0.11
   // 减少动态时由工位逻辑停掉自主活动，主动点播仍要看得到道具。
-  const pastime = dragActive ? undefined : snap.pastime
+  const pastime = dragActive || returning ? undefined : snap.pastime
   if (pastime) {
     const { kind, amount, progress } = pastime
     const lift = kind === 'draw' ? paperLift(progress) : 0
@@ -244,6 +321,7 @@ export function renderMascotScene(
     Object.assign(hat, vfx.headwear.sample(time, swing + motion * 2.4 + dragVy * 0.35))
   } else vfx.headwear.reset()
   // 躲闪时用前爪把领口提到眼下。围巾、披风和对外暴露的挂点始终共用一个高度。
+  if (hat && touch) hat.tilt += touch.hat
   const collarY = neck.y + bounceY - pose.hide * 0.14 + 0.059
   const scarf = neckItem
     ? { draw: neckItem.draw, x: neck.x, y: collarY, radius: 0.526, depth: 0.49, tilt: 0, tailY: -32 }
@@ -267,7 +345,7 @@ export function renderMascotScene(
   if (cape && !opts.reducedMotion) {
     cape.flutter = vfx.cape.sample(time * 0.74, swing * 0.58 + dragVy * 0.28 + motion * 3.2)
   } else vfx.cape.reset()
-  const paws = atTable ? undefined : resolvePaws(opts, play)
+  const paws = atTable ? undefined : !dragActive && station ? station.paws : resolvePaws(opts, play)
   const viewport = ctx.getTransform()
   ctx.save()
   ctx.clearRect(0, 0, width, height)
@@ -309,6 +387,7 @@ export function renderMascotScene(
     atTable,
     skin,
     outfit?.face ?? 'none',
+    surprise?.kind === 'shades' ? surprise.weight * 0.139 : 0,
   )
   ctx.restore()
 
@@ -317,11 +396,23 @@ export function renderMascotScene(
   ctx.globalAlpha *= 1 - away
   const shift = 0.07 * away
   ctx.translate(0, shift)
-  const toy = drawPlaySurface(ctx, play, opts.dark, outfit?.desk ?? 'wood')
+  const toy =
+    board && station
+      ? paintComputer(ctx, board, device, station, effects, snap.comboHeat)
+      : drawPlaySurface(ctx, play, opts.dark, outfit?.desk ?? 'wood')
   ctx.restore()
   // 先把握笔、捧杯等落点混入本帧爪位，再生成前肢曲线。绘制、碰撞检测和挂点共用它们。
+  // 收道具仅作为淡出层，不再占用双爪或挡住首个键鼠事件。
+  if (returning && !dragActive) {
+    ctx.save()
+    ctx.translate((returning.amount - 1) * 0.85, 0.16 * (1 - returning.amount))
+    ctx.scale(0.6 + 0.4 * returning.amount, 0.6 + 0.4 * returning.amount)
+    ctx.globalAlpha *= 0.55
+    drawPastime(ctx, returning, resolvePaws(opts, play))
+    ctx.restore()
+  }
   const props = pastime && paws && drawPastime(ctx, pastime, paws)
-  const arms = paws && deskArms(paws, shoulders, bounceY, cat, !!(cape || scarf))
+  const arms = paws && deskArms(paws, shoulders, bounceY, cat, !!hat)
   const objects = away >= 0.5 ? props : undefined
   const front = away === 0 ? toy : new Path2D()
   if (objects) {
@@ -369,10 +460,22 @@ export function renderMascotScene(
       showTicks: effects !== 'off',
     })
   } else if (arms) {
-    paintDeskArms(ctx, arms, pal, scale, front, skin, cape || scarf ? drawCollar : undefined)
+    paintDeskArms(
+      ctx,
+      arms,
+      pal,
+      scale,
+      front,
+      skin,
+      cape || scarf ? drawCollar : undefined,
+      !!station && !pastime,
+    )
   }
   ctx.restore()
 
+  if (surprise) drawSurprise(ctx, surprise)
+  if (board && station && !dragActive && !pastime)
+    paintFeedback(ctx, board, device, station, effects, snap.comboHeat)
   if (effects !== 'off') vfx.renderFront(ctx, pal, opts.dark, opts.outfit?.ink ?? 'classic')
   ctx.restore()
 
@@ -392,19 +495,33 @@ export function renderMascotScene(
     ctx.resetTransform()
     try {
       if (objects && ctx.isPointInPath(front, nx, ny)) return { zone: 'body', nx, ny }
-      if (!objects && ctx.isPointInPath(front, nx, ny)) return { zone: 'play', nx, ny }
+      if (!objects && ctx.isPointInPath(front, nx, ny)) {
+        const device = station ? hitComputer(station, nx, ny - shift) : undefined
+        if (!station || device !== undefined) return { zone: 'play', nx, ny, device }
+      }
       if (armCutoff === undefined || ny <= armCutoff) {
         if (tablePaws && !pawHits) pawHits = tablePaws.map(transformPaw)
         if (
-          pawHits
-            ? pawHits.some((p) => ctx.isPointInPath(p, nx, ny))
-            : arms && hitDeskArms(ctx, arms, nx, ny)
+          pawHits ? pawHits.some((p) => ctx.isPointInPath(p, nx, ny)) : arms && hitDeskArms(ctx, arms, nx, ny)
         )
-          return { zone: !objects ? 'play' : 'body', nx, ny }
+          return { zone: !objects ? 'play' : 'body', part: 'paw', nx, ny }
       }
       if (cutoff !== undefined && ny > cutoff) return { zone: 'none', nx, ny }
       const local = (inversePosture ??= posture.inverse()).transformPoint(point)
-      if (ctx.isPointInPath(body, local.x, local.y)) return { zone: local.y < 0.21 ? 'head' : 'body', nx, ny }
+      if (hat && Math.abs(local.x - hat.x) < hat.radius * 0.76 && local.y > -0.92 && local.y < -0.36)
+        return { zone: 'head', part: 'hat', nx, ny }
+      if (ctx.isPointInPath(body, local.x, local.y)) {
+        if (local.y >= 0.21) return { zone: 'body', nx, ny }
+        const part =
+          local.y < -0.29 && Math.abs(local.x) > 0.17
+            ? 'ear'
+            : Math.abs(local.x) < 0.1 && Math.abs(local.y) < 0.076
+              ? 'nose'
+              : Math.abs(local.x) > 0.28 && local.y > -0.07
+                ? 'cheek'
+                : 'forehead'
+        return { zone: 'head', part, nx, ny }
+      }
       return { zone: 'none', nx, ny }
     } finally {
       ctx.restore()

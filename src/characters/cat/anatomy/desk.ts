@@ -58,11 +58,10 @@ export function drawPlaySurface(
 export function playPaw(play: PlayPose, side: number) {
   const { motion, x, y } = play
   const { press, rebound } = side < 0 ? play.left : play.right
-  const paw = { press, roll: 0 }
   const point = side < 0 ? deskTargets.left : deskTargets.right
   const target = catDeskPoint(point.x, point.y)
   return {
-    ...paw,
+    press,
     x: target.x + 0.035 * x,
     y: target.y - 0.118 + 0.112 * press - 0.1 * rebound * motion + 0.015 * y,
   }

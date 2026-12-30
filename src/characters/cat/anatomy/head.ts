@@ -3,6 +3,7 @@ import type { MascotFace } from '../../../shared/model'
 import { markings, type CatSkin } from '../skins'
 import type { MascotExpression } from '../../../shared/types'
 import { CAT_DESK_TILT } from './desk'
+import { bareCheek, cappedCheek, rightCheek } from './cheeks'
 
 const circle = 2 * Math.PI
 
@@ -16,8 +17,12 @@ function shapes() {
     shape.addPath(new Path2D(d), unit)
     return shape
   }
-  // 拍击时由前臂续画耳根以下的外轮廓，避免肩部重复描边。
-  const cheeks = 'C725 59 743 224 708 365 Q687 411 336 403 L-507 388 Q-635 382 -608 204'
+  // 键鼠和道具姿势的肩根沿这两段脸颊滑动。
+  function body(hat: boolean) {
+    const left = hat ? cappedCheek : bareCheek
+    const bottom = 'Q687 411 336 403 L-507 388 Q-635 382 ' + left.start
+    return path('M' + left.start + left.path + crown(hat) + rightCheek.path + bottom + 'Z')
+  }
   // 左侧从耳根直接接前臂，右侧保留爪子后方的一小段侧腹。
   function restingBody(hat: boolean) {
     const rim = (hat ? 'M-481 -245' : 'M-341 -322') + crown(hat) + 'Q790 112 820 490'
@@ -25,17 +30,17 @@ function shapes() {
   }
   function crown(hat: boolean) {
     return hat
-      ? 'Q-498 -404 -489 -523 Q-486 -545 -459 -538 Q-302 -508 -205 -422 C-83 -488 197 -482 338 -388 Q477 -461 605 -467 Q628 -466 629 -439 Q660 -251 674 -36'
-      : 'Q-316 -470 -264 -552 Q-255 -570 -231 -560 Q-104 -514 -43 -416 C103 -426 304 -396 430 -312 Q529 -377 626 -383 Q648 -383 651 -362 Q687 -189 674 -36'
+      ? 'Q-498 -404 -489 -523 Q-486 -545 -459 -538 Q-302 -508 -205 -422 C-83 -488 197 -482 338 -388 Q477 -461 605 -467 Q628 -466 629 -439 Q660 -251 ' + rightCheek.start
+      : 'Q-316 -470 -264 -552 Q-255 -570 -231 -560 Q-104 -514 -43 -416 C103 -426 304 -396 430 -312 Q529 -377 626 -383 Q648 -383 651 -362 Q687 -189 ' + rightCheek.start
   }
   const outlines = { bare: restingBody(false), capped: restingBody(true) }
   return {
     outlines,
-    head: path('M-608 204 Q-581 -176 -341 -322' + crown(false) + cheeks + 'Z'),
+    head: body(false),
     ears: path(
       'M-278 -347 Q-259 -438 -227 -486 Q-181 -473 -107 -394 Q-212 -388 -278 -347 M481 -270 Q548 -315 604 -316 Q629 -213 620 -123 Q558 -228 481 -270',
     ),
-    capped: path('M-608 204 Q-589 -134 -481 -245' + crown(true) + cheeks + 'Z'),
+    capped: body(true),
     folded: path(
       'M-433 -301 Q-448 -388 -428 -474 Q-356 -461 -281 -394 Q-360 -365 -433 -301 M419 -349 Q511 -406 572 -406 Q598 -314 597 -220 Q515 -321 419 -349',
     ),
@@ -105,6 +110,7 @@ export function drawCatFace(
   striking: boolean,
   skin: CatSkin,
   face: MascotFace,
+  slide = 0,
 ) {
   const parts = (art ??= shapes())
   // 趴着时五官贴近桌沿，戴颈饰或缩肩时抬到领口上方，嘴角仍能看清。
@@ -145,6 +151,7 @@ export function drawCatFace(
     }
     ctx.restore()
   }
+  if (slide) ctx.translate(0, slide)
   faceAccessory(ctx, face, striking ? 0.235 : 0.247)
   ctx.restore()
 }

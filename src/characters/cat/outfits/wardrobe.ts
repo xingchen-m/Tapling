@@ -124,6 +124,11 @@ const wardrobe: { [S in Slot]: readonly Choice<S>[] } = {
   desk: [
     { id: 'bongo', name: 'Bongos' },
     { id: 'wood', name: 'Wood desk' },
+    { id: 'computer', name: 'Classic PC' },
+    { id: 'rose', name: 'Peach PC' },
+    { id: 'office', name: 'Office PC' },
+    { id: 'gaming', name: 'Gaming PC' },
+    { id: 'terminal', name: 'Hacker PC' },
     { id: 'rgb', name: 'RGB keys' },
     { id: 'piano', name: 'Piano' },
     { id: 'dj', name: 'DJ deck' },

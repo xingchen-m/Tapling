@@ -202,7 +202,7 @@ function mount() {
     lookY = Math.tanh((y - height / 2) / (height * 0.25))
     brain.setPointer(lookX, lookY, true)
     if (hit?.zone !== 'head') petting.reset()
-    else if (petting.move(e.clientX, e.timeStamp)) brain.pet(0.85)
+    else if (petting.move(e.clientX, e.timeStamp)) brain.pet(0.85, 'forehead', hit.nx)
   }
 
   function onPointerDown(e: PointerEvent) {

@@ -88,6 +88,11 @@ const zh: Record<string, string> = {
   // 桌面
   bongo: '邦戈鼓',
   wood: '原木桌',
+  computer: '经典电脑桌',
+  rose: '桃桃电脑桌',
+  office: '极简办公桌',
+  gaming: '电竞电脑桌',
+  terminal: '黑客电脑桌',
   rgb: 'RGB 键盘',
   piano: '钢琴',
   dj: 'DJ 打碟台',
