@@ -11,6 +11,8 @@ import {
   importPreset,
   clearOutfit,
   clearSlot,
+  getTheme,
+  setTheme,
   selectCharacter,
   watchPreferences,
   migratePreferences,
@@ -202,7 +204,7 @@ it('失效配件单独回落，未知字段不进入存储', () => {
   })
   expect(getCustomPresets()[0].look).toEqual({ ...defaultLook, skin: 'peach', face: 'round' })
 })
-it('角色切换隔离衣橱、开关与穿搭，跨窗口只响应当前角色', () => {
+it('角色切换隔离衣橱、开关与穿搭，主题共享，跨窗口只响应当前角色', () => {
   const storage = memory()
   vi.stubGlobal('window', new EventTarget())
   const update = vi.fn()
@@ -221,25 +223,28 @@ it('角色切换隔离衣橱、开关与穿搭，跨窗口只响应当前角色'
     migrate: undefined,
   })
   try {
+    setTheme('dark')
     wear(presets[9].look)
     toggleFavorite(presets[9].id)
     sync('cat.favorites')
     sync('cat.recent')
-    expect(update).toHaveBeenCalledTimes(2)
+    sync('app.theme')
+    expect(update).toHaveBeenCalledTimes(3)
     expect(selectCharacter('duck')).toBe(true)
     expect(loadout()).toMatchObject({ character: 'duck', skin: 'yellow', follow: true, petting: false })
+    expect(getTheme()).toBe('dark')
     expect(getFavorites()).toEqual([])
     save('desk', 'piano')
     expect(JSON.parse(storage.getItem('duck.look')!).desk).toBe('piano')
     sync('cat.look')
-    expect(update).toHaveBeenCalledTimes(2)
+    expect(update).toHaveBeenCalledTimes(3)
     storage.setItem('app.character', 'cat')
     sync('app.character')
     expect(loadout()).toMatchObject(presets[9].look)
     expect(getFavorites()).toEqual([presets[9].id])
     stop()
     sync('cat.look')
-    expect(update).toHaveBeenCalledTimes(3)
+    expect(update).toHaveBeenCalledTimes(4)
   } finally {
     selectCharacter('cat')
     delete characters.duck

@@ -14,6 +14,9 @@ import {
   getRecent,
   toggleFavorite,
   characterKey,
+  themes,
+  getTheme,
+  setTheme,
   selectCharacter,
   effects,
   loadout,
@@ -674,6 +677,18 @@ export function settingsPanel(
         break
       }
       case 'settings': {
+        const appearance = group(t('外观', 'Appearance'))
+        appearance.className = 'segmented'
+        const themeNames = {
+          system: t('跟随系统', 'System'),
+          light: t('浅色', 'Light'),
+          dark: t('深色', 'Dark'),
+        }
+        for (const id of themes)
+          action(appearance, themeNames[id], () => {
+            setTheme(id)
+            changed()
+          }).setAttribute('aria-pressed', String(getTheme() === id))
         element(content, 'h2', '', t('启动', 'Startup'))
         showStartup(content)
         const actions = group(t('桌宠', 'Companion'))

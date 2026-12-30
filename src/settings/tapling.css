@@ -2,7 +2,7 @@
   box-sizing: border-box;
 }
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   font:
     13px -apple-system,
     BlinkMacSystemFont,
@@ -28,27 +28,26 @@
   --shadow-card: 0 6px 16px #1a22331a;
   --stage-shadow: #29453038;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ink: #f6f6f7;
-    --muted: #c2c3c7;
-    --accent: #72b7ff;
-    --tint: #274363;
-    --stroke: #449fff;
-    --panel: #222224;
-    --group: #303033;
-    --line: #ffffff18;
-    --hover: #ffffff13;
-    --bar: #ffffff14;
-    --pill: #656569;
-    --glass: #303034f5;
-    --edge: #ffffff28;
-    --card-mix: 36%;
-    --card-bg-target: #2c2d36;
-    --card-bevel: inset 0 1px 0 #ffffff14;
-    --shadow-card: 0 8px 20px #0000004d;
-    --stage-shadow: #090e1a66;
-  }
+:root[data-appearance='dark'] {
+  color-scheme: dark;
+  --ink: #f6f6f7;
+  --muted: #c2c3c7;
+  --accent: #72b7ff;
+  --tint: #274363;
+  --stroke: #449fff;
+  --panel: #222224;
+  --group: #303033;
+  --line: #ffffff18;
+  --hover: #ffffff13;
+  --bar: #ffffff14;
+  --pill: #656569;
+  --glass: #303034f5;
+  --edge: #ffffff28;
+  --card-mix: 36%;
+  --card-bg-target: #2c2d36;
+  --card-bevel: inset 0 1px 0 #ffffff14;
+  --shadow-card: 0 8px 20px #0000004d;
+  --stage-shadow: #090e1a66;
 }
 body {
   margin: 0;
@@ -211,14 +210,12 @@ body > canvas {
     0 6px 22px #18433226;
   color: var(--ink);
 }
-@media (prefers-color-scheme: dark) {
-  .capsule {
-    background: color-mix(in srgb, #1c2233 78%, transparent);
-    border-color: #ffffff30;
-    box-shadow:
-      inset 0 1px 0 #ffffff24,
-      0 8px 24px #06091455;
-  }
+[data-appearance='dark'] .capsule {
+  background: color-mix(in srgb, #1c2233 78%, transparent);
+  border-color: #ffffff30;
+  box-shadow:
+    inset 0 1px 0 #ffffff24,
+    0 8px 24px #06091455;
 }
 .capsule-rank {
   display: inline-flex;
@@ -905,6 +902,12 @@ button:disabled {
 }
 .closet-actions {
   margin-top: 12px;
+}
+.settings .segmented button {
+  width: auto;
+  padding: 6px 0;
+  justify-content: center;
+  border: 0;
 }
 .role-menu {
   display: grid;

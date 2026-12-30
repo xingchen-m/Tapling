@@ -6,11 +6,20 @@ import { effectColors } from '../engine/effects/colors'
 import { actor, activateCharacter, characters, currentCharacter, wardrobe } from '../characters/registry'
 
 export { wardrobe }
+export const themes = ['system', 'light', 'dark'] as const
+export type Theme = (typeof themes)[number]
 export const effects = ['off', 'subtle', 'full'] as const
 function read<T extends string>(key: string, choices: readonly T[], fallback = choices[0]): T {
   const value = localStorage.getItem(key)
   return choices.find((id) => id === value) ?? fallback
 }
+export function getTheme() {
+  return read('app.theme', themes)
+}
+export function setTheme(theme: Theme) {
+  localStorage.setItem('app.theme', theme)
+}
+
 export function migratePreferences(storage: Storage) {
   activateCharacter(storage.getItem('app.character'))
   actor.migrate?.(storage)
@@ -81,6 +90,7 @@ export function restoreDefaults() {
     'shuffle',
   ])
     localStorage.removeItem(characterKey(field))
+  localStorage.removeItem('app.theme')
   if (localStorage.getItem('inputStatus') !== 'disabled' || localStorage.getItem('input') === '1')
     localStorage.setItem('inputStatus', 'disable')
 }
@@ -89,7 +99,7 @@ export function watchPreferences(update: () => void) {
   const refresh = (event: StorageEvent) => {
     const field = event.key
     if (field === null || field === 'app.character') migratePreferences(localStorage)
-    else if (!field.startsWith(currentCharacter + '.')) return
+    else if (field !== 'app.theme' && !field.startsWith(currentCharacter + '.')) return
     update()
   }
   window.addEventListener('storage', refresh)

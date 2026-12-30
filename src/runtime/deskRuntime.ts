@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { monitor } from '../engine/input/monitor'
 import {
+  getTheme,
   migratePreferences,
   loadout as readLoadout,
   watchPreferences,
@@ -33,8 +34,15 @@ function mount() {
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   let brain = new actor.Brain({ now: () => performance.now() / 1000, autonomous: !preview })
   let vfx = new actor.Effects()
+  let dark = false
   if (preview) settingsPanel(canvas, refresh, (move) => brain.preview(move))
 
+  function syncTheme() {
+    const choice = getTheme()
+    dark = choice === 'system' ? theme.matches : choice === 'dark'
+    document.documentElement.dataset.theme = choice
+    document.documentElement.dataset.appearance = dark ? 'dark' : 'light'
+  }
   const theme = matchMedia('(prefers-color-scheme: dark)')
   let loadout: MascotLoadout | undefined
   let lookX = 0
@@ -104,7 +112,7 @@ function mount() {
     if (effectsEnabled && emitted.length) vfx.ingest(emitted, loadout.effects)
     if (vfx.hasActive()) vfx.update(dt)
     hitTest = actor.render(ctx, width, height, snap, vfx, {
-      dark: theme.matches,
+      dark,
       outfit: loadout,
       follow: loadout.follow,
       reducedMotion: motion.matches,
@@ -276,6 +284,7 @@ function mount() {
     canvas.removeEventListener('lostpointercapture', release)
     canvas.removeEventListener('pointerleave', onPointerLeave)
     window.removeEventListener('blur', onWindowBlur)
+    theme.removeEventListener('change', refresh)
     motion.removeEventListener('change', syncMotion)
     document.removeEventListener('visibilitychange', onVisibilityChange)
     window.removeEventListener('beforeunload', dispose)
@@ -291,6 +300,7 @@ function mount() {
 
   syncMotion()
   function refresh() {
+    syncTheme()
     applyLoadout(readLoadout())
     draw(performance.now())
   }
@@ -305,6 +315,7 @@ function mount() {
   canvas.addEventListener('lostpointercapture', release)
   canvas.addEventListener('pointerleave', onPointerLeave)
   window.addEventListener('blur', onWindowBlur)
+  theme.addEventListener('change', refresh)
   motion.addEventListener('change', syncMotion)
   document.addEventListener('visibilitychange', onVisibilityChange)
   window.addEventListener('beforeunload', dispose)
