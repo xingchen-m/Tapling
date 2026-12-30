@@ -5,7 +5,14 @@ import type { MascotSnapshot } from './brain'
 import { catSkins } from './skins'
 import { deskArms, hitDeskArms, paintDeskArms } from './anatomy/arms'
 import { drawPastime, paperLift } from './actions/pastimes'
-import { deskTargets, catDeskMatrix, drawPlaySurface, CAT_DESK_Y, playPaw } from './anatomy/desk'
+import {
+  deskTargets,
+  catDeskMatrix,
+  inverseCatDeskMatrix,
+  drawPlaySurface,
+  CAT_DESK_Y,
+  playPaw,
+} from './anatomy/desk'
 import { drawCatPaws, playPose, type PlayPose } from './anatomy/paws'
 import { clipCat, drawCatFace, drawCatHead } from './anatomy/head'
 import type { MascotVfx } from './effects'
@@ -349,6 +356,7 @@ export function renderMascotScene(
     if (cape || scarf) drawCollar()
     tablePaws = drawCatPaws(ctx, {
       surface: catDeskMatrix(),
+      inverseSurface: inverseCatDeskMatrix(),
       edge: CAT_DESK_Y,
       targets: deskTargets,
       torso: shoulders.translate(0, bounceY),
@@ -369,6 +377,8 @@ export function renderMascotScene(
 
   // 命中检测沿用最后一次绘制的形状与变换。镜像、呼吸、桌沿倾斜或屏幕缩放
   // 都不需要再维护一套近似区域。坐标在局部空间检测，排除阴影、粒子。
+  // 最后一次绘制后可能才收到指针事件，首次检测时再转换本帧的爪形。
+  let pawHits: Path2D[] | undefined
   let inversePosture: DOMMatrix | undefined
   const hitTest = (x: number, y: number): MascotHit => {
     const point = viewport.transformPoint({ x, y })
@@ -379,9 +389,16 @@ export function renderMascotScene(
       if (objects && ctx.isPointInPath(front, nx, ny)) return { zone: 'body', nx, ny }
       if (!objects && ctx.isPointInPath(front, nx, ny)) return { zone: 'play', nx, ny }
       if (armCutoff === undefined || ny <= armCutoff) {
+        if (tablePaws && !pawHits) {
+          pawHits = tablePaws.map((fill) => {
+            const hit = new Path2D()
+            hit.addPath(fill, catDeskMatrix())
+            return hit
+          })
+        }
         if (
-          tablePaws
-            ? tablePaws.some((p) => ctx.isPointInPath(p, nx, ny))
+          pawHits
+            ? pawHits.some((p) => ctx.isPointInPath(p, nx, ny))
             : arms && hitDeskArms(ctx, arms, nx, ny)
         )
           return { zone: !objects ? 'play' : 'body', nx, ny }

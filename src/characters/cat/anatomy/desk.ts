@@ -13,6 +13,11 @@ export function catDeskMatrix() {
     .translateSelf(0, -CAT_DESK_Y))
 }
 
+let inverse: DOMMatrix | undefined
+export function inverseCatDeskMatrix() {
+  return (inverse ??= catDeskMatrix().inverse())
+}
+
 export function catDeskPoint(x: number, y: number) {
   const cos = Math.cos(CAT_DESK_TILT)
   const sin = Math.sin(CAT_DESK_TILT)
@@ -25,8 +30,8 @@ export const deskTargets = {
   right: { x: 0.32, y: CAT_DESK_Y + 0.16 },
 }
 
-// 普通桌面共享固定轮廓，鼓面随按压变化，必须逐帧变换。
-let tableShape: Path2D | undefined
+// 只复用同一轮廓的变换结果，动态鼓面随原路径一起释放。
+const surfaceShapes = new WeakMap<Path2D, Path2D>()
 let surfaceTransform: DOMMatrix | undefined
 
 export function drawPlaySurface(
@@ -42,10 +47,11 @@ export function drawPlaySurface(
   ctx.translate(0, top)
   const local = paintSurface(ctx, kind, play, dark)
   ctx.restore()
-  if (kind !== 'bongo' && tableShape) return tableShape
+  const cached = surfaceShapes.get(local)
+  if (cached) return cached
   const shape = new Path2D()
   shape.addPath(local, (surfaceTransform ??= matrix.translate(0, top)))
-  if (kind !== 'bongo') tableShape = shape
+  surfaceShapes.set(local, shape)
   return shape
 }
 

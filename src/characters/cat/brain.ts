@@ -56,7 +56,6 @@ export interface MascotSnapshot extends SignatureFrame {
   dragVy: number
 }
 
-const buttons: MouseButton[] = ['left', 'right', 'middle']
 const clamp = (value: number, min = 0, max = 1) => Math.max(min, Math.min(max, value))
 const typingWindow = 2
 const pianoKeys: Record<KeyZone, number> = {
@@ -263,7 +262,7 @@ export class MascotBrain {
       this.pastime ||
       this.state.mouse.active ||
       (this.pointer && this.pointer.until > this.time) ||
-      this.play.frame(this.state.mouse).active
+      this.play.active
     )
       return false
     this.wake()
@@ -280,11 +279,13 @@ export class MascotBrain {
       !s.dragging &&
       !s.mod &&
       !this.play.hasHeldKeys &&
-      !buttons.some((button) => s.mouse.buttons[button])
+      !s.mouse.buttons.left &&
+      !s.mouse.buttons.right &&
+      !s.mouse.buttons.middle
     )
   }
 
-  private samplePastime(): PastimeFrame | undefined {
+  private samplePastime(available: boolean): PastimeFrame | undefined {
     if (!this.motionEnabled) {
       this.returning = undefined
       return
@@ -299,7 +300,7 @@ export class MascotBrain {
     if (
       !this.preferences.autonomous ||
       !this.options.autonomous ||
-      !this.canPerform() ||
+      !available ||
       this.routine ||
       this.pointer
     )
@@ -336,7 +337,6 @@ export class MascotBrain {
   }
 
   private deskActivity(): DeskActivity | null {
-    if (!this.canPerform()) return null
     const s = this.state
     const timing = deskTiming[s.personality]
     if (this.preferences.follow && this.pointer) {
@@ -490,10 +490,10 @@ export class MascotBrain {
       this.nextPastime = this.state.idleSeconds + dt + 15
     }
     const s = this.state
-    s.squash *= Math.exp(-10 * dt)
+    if (s.squash) s.squash *= Math.exp(-10 * dt)
     if (!s.dragging) s.idleSeconds += dt
-    s.affection *= Math.exp(-0.3 * dt)
-    s.comboHeat *= Math.exp(-0.85 * dt)
+    if (s.affection) s.affection *= Math.exp(-0.3 * dt)
+    if (s.comboHeat) s.comboHeat *= Math.exp(-0.85 * dt)
     if (this.spin > 0.001) {
       const next = this.spin * Math.exp(-3 * dt)
       const step = (this.spin - next) / 3
@@ -532,14 +532,15 @@ export class MascotBrain {
       while (this.strokes.length && this.time - this.strokes[0] >= typingWindow) this.strokes.shift()
       s.cps = this.strokes.length / typingWindow
       s.wpm = s.cps * 12
-      s.pastime = this.samplePastime()
+      const available = this.canPerform()
+      s.pastime = this.samplePastime(available)
       s.expression = this.pastime ? 'focus' : this.expression()
-      s.activity = this.pastime ? null : this.deskActivity()
+      s.activity = available && !this.pastime ? this.deskActivity() : null
       this.reaction.update(
         s,
         s.personality,
         this.time,
-        this.canPerform() &&
+        available &&
           !this.routine &&
           !this.pastime &&
           s.expression !== 'sleep' &&

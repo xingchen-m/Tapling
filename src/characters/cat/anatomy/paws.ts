@@ -154,6 +154,7 @@ export type PlayPose = NonNullable<ReturnType<typeof playPose>>
 type PawScene = {
   skin: CatSkin
   surface: DOMMatrix
+  inverseSurface: DOMMatrix
   torso: DOMMatrix
   edge: number
   hat: boolean
@@ -183,7 +184,7 @@ function pads(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number
 // 肩根跟随身体，掌心跟随接触面。只描外缘，内侧的填充与胸口相接。
 export function drawCatPaws(ctx: CanvasRenderingContext2D, scene: PawScene) {
   const { surface, torso, edge, hat, targets, pose, resting, play, showTicks } = scene
-  const local = surface.inverse().multiply(torso)
+  const local = scene.inverseSurface.multiply(torso)
   const paths: Path2D[] = []
   ctx.save()
   ctx.transform(surface.a, surface.b, surface.c, surface.d, surface.e, surface.f)
@@ -269,9 +270,7 @@ export function drawCatPaws(ctx: CanvasRenderingContext2D, scene: PawScene) {
       }
       ctx.stroke()
     }
-    const hit = new Path2D()
-    hit.addPath(fill, surface)
-    paths.push(hit)
+    paths.push(fill)
   }
   draw('left')
   draw('right')

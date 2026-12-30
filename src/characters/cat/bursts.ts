@@ -4,6 +4,11 @@ import type { MascotSnapshot } from './brain'
 
 const candy = ['#ff5786', '#ffb63c', '#ffe868', '#44e0a4', '#58bdff', '#b895ff']
 const jet = ['#57e9ff', '#bdfaff', '#fff6ce']
+const strokes: Partial<Record<VfxTheme, string>> = {
+  matrix: '#00bd6c',
+  coins: '#b66b00',
+  sparks: '#ee9004',
+}
 const capacity = 32
 const newParticle = () => ({
   x: 0,
@@ -75,18 +80,28 @@ export class BurstPool {
     }
   }
   draw(ctx: CanvasRenderingContext2D) {
+    // 同主题粒子共享描边；保留原池顺序，避免改变半透明叠绘。
+    ctx.save()
+    let theme: VfxTheme | undefined
+    let color: string | undefined
     for (let i = 0; i < capacity; i++) {
       const g = this.particles[i]
       if (g.life <= 0) continue
+      if (theme !== g.kind) {
+        theme = g.kind
+        if (theme !== 'jets') {
+          ctx.lineWidth = theme === 'matrix' ? 0.34 : 0.16
+          ctx.strokeStyle = strokes[theme] ?? '#fffdf2'
+        }
+      }
+      const fill = theme === 'matrix' ? '#00cd77' : g.color
+      if (fill !== color) ctx.fillStyle = color = fill
       const t = g.life / g.span
       const r = g.r * (0.55 + 0.45 * t)
       ctx.save()
       ctx.globalAlpha *= Math.min(1, t * 2.5)
       ctx.translate(g.x, g.y)
       ctx.scale(r, r)
-      ctx.fillStyle = g.color
-      ctx.lineWidth = 0.16
-      ctx.strokeStyle = '#fffdf2'
       switch (g.kind) {
         case 'jets':
           ctx.rotate(-Math.atan2(g.vx, g.vy))
@@ -95,11 +110,8 @@ export class BurstPool {
           ctx.fill()
           break
         case 'matrix':
-          ctx.lineWidth = 0.34
-          ctx.strokeStyle = '#00bd6c'
           if (g.phase < 3.14) ctx.strokeRect(-0.53, -0.87, 1.06, 1.74)
           else {
-            ctx.fillStyle = '#00cd77'
             ctx.fillRect(-0.18, -0.98, 0.36, 1.96)
             ctx.fillRect(-0.55, -0.98, 0.55, 0.32)
           }
@@ -107,14 +119,12 @@ export class BurstPool {
         case 'coins':
           coin ??= new Path2D('M1 0A1 1 0 1 0 -1 0A1 1 0 1 0 1 0 M-.31 -.31H.31V.31H-.31Z')
           ctx.scale(0.3 + 0.7 * Math.abs(Math.cos(g.phase + t * 6)), 1)
-          ctx.strokeStyle = '#b66b00'
           ctx.fill(coin, 'evenodd')
           ctx.stroke(coin)
           break
         case 'sparks':
           bolt ??= new Path2D('M.16 -1.6L-.91 .18H-.12L-.42 1.55L1 -.32H.24L.75 -1.6Z')
           ctx.rotate(g.phase * 0.45 - 1.35)
-          ctx.strokeStyle = '#ee9004'
           ctx.fill(bolt)
           ctx.stroke(bolt)
           break
@@ -128,5 +138,6 @@ export class BurstPool {
       }
       ctx.restore()
     }
+    ctx.restore()
   }
 }

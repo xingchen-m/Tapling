@@ -6,6 +6,16 @@ import { interactionDefaults } from './options'
 import { playPose } from './anatomy/paws'
 
 describe('MascotBrain', () => {
+  it.each(['left', 'right', 'middle'] as const)('blocks rhythm while %s is held', (button) => {
+    const brain = new MascotBrain()
+    brain.onInput({ type: 'mouseDown', button })
+    brain.update(1)
+    expect(brain.playRhythm()).toBe(false)
+    brain.onInput({ type: 'mouseUp', button })
+    brain.update(1)
+    expect(brain.playRhythm()).toBe(true)
+  })
+
   it('returns from drawing on the first key without replaying the interrupted activity', () => {
     const brain = new MascotBrain({ autonomous: true, seed: 1 })
     for (let i = 0; i < 220; i++) {

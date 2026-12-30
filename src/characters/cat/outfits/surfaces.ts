@@ -20,18 +20,35 @@ function oval(ctx: Ctx, x: number, y: number, w: number, h: number, color: strin
 }
 
 // 1. 经典邦戈鼓（立体双鼓 + 木纹 + 鼓耳金属环）
-function drums(ctx: Ctx, play: PlayPose) {
+function drumGeometry(play: PlayPose) {
   const shape = new Path2D()
-  for (const side of sides) {
-    const x = side === 'left' ? -0.495 : 0.355
-    const press = play[side].press
+  function barrel(x: number, press: number) {
     const y = 0.088 + press * 0.04
-    const barrel = new Path2D()
-    barrel.moveTo(x - 0.42, y)
-    barrel.lineTo(x - 0.315, 0.448)
-    barrel.quadraticCurveTo(x, 0.615, x + 0.315, 0.448)
-    barrel.lineTo(x + 0.42, y)
-    barrel.closePath()
+    const path = new Path2D()
+    path.moveTo(x - 0.42, y)
+    path.lineTo(x - 0.315, 0.448)
+    path.quadraticCurveTo(x, 0.615, x + 0.315, 0.448)
+    path.lineTo(x + 0.42, y)
+    path.closePath()
+    shape.addPath(path)
+    shape.ellipse(x, y, 0.42, 0.158, 0, 0, 2 * Math.PI)
+    shape.closePath()
+    return { x, y, barrel: path }
+  }
+  return { shape, left: barrel(-0.495, play.left.press), right: barrel(0.355, play.right.press) }
+}
+
+// 只缓存完全按下或松开的四种组合，节奏动画的中间值保留原始精度。
+const drumPoses: ReturnType<typeof drumGeometry>[] = []
+function drums(ctx: Ctx, play: PlayPose) {
+  const l = play.left.press
+  const r = play.right.press
+  const geometry = (l === 0 || l === 1) && (r === 0 || r === 1)
+    ? (drumPoses[l + 2 * r] ??= drumGeometry(play))
+    : drumGeometry(play)
+  for (const side of sides) {
+    const { x, y, barrel } = geometry[side]
+    const press = play[side].press
     const finish = ctx.createLinearGradient(x - 0.42, 0, x + 0.42, 0)
     finish.addColorStop(0, '#7d3e24')
     finish.addColorStop(0.28, '#e39652')
@@ -43,7 +60,6 @@ function drums(ctx: Ctx, play: PlayPose) {
     ctx.strokeStyle = '#3b2119'
     ctx.lineWidth = 0.028
     ctx.stroke(barrel)
-    shape.addPath(barrel)
     // 鼓身腰箍
     ctx.strokeStyle = '#4a352e'
     ctx.lineWidth = 0.026
@@ -64,8 +80,6 @@ function drums(ctx: Ctx, play: PlayPose) {
     ctx.strokeStyle = '#3b2119'
     ctx.lineWidth = 0.028
     ctx.stroke()
-    shape.ellipse(x, y, 0.42, 0.158, 0, 0, 2 * Math.PI)
-    shape.closePath()
     const headGrad = ctx.createRadialGradient(x - 0.1, y - 0.04, 0.02, x, y, 0.38)
     headGrad.addColorStop(0, press ? '#ffd59c' : '#fffaf0')
     headGrad.addColorStop(1, press ? '#f2ab61' : '#f5d9aa')
@@ -81,7 +95,7 @@ function drums(ctx: Ctx, play: PlayPose) {
       ctx.stroke()
     }
   }
-  return shape
+  return geometry.shape
 }
 
 // 2. 钢琴 & RGB 机械键盘
