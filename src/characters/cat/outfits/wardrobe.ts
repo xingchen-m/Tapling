@@ -1,10 +1,43 @@
-import { headpiece } from './accessories'
+import { drawBambooHat } from './hat'
+import { drawSantaHat } from './headwear'
+import {
+  drawAstroHat,
+  drawBeretHat,
+  drawBoxHat,
+  drawCaishenHat,
+  drawCapHat,
+  drawChefHat,
+  drawCrownHat,
+  drawFrogHat,
+  drawHaloHat,
+  drawHeadphonesHat,
+  drawHoodHat,
+  drawHornsHat,
+  drawPirateHat,
+  drawPumpkinHat,
+  drawSleepcapHat,
+  drawStrawHat,
+  drawTwintailHat,
+  drawWizardHat,
+} from './hatsCatalog'
 import { drawTealCape } from './cape'
 import { drawBrocadeCape, drawMoonCape } from './cloaks'
-import { drawBambooHat } from './hat'
-import { drawBeret, drawRabbitCrown, drawSantaHat, drawTigerHat } from './headwear'
-import { drawKnotScarf, drawOsmanthusScarf, drawPlaidScarf, drawSealPendant } from './neckwear'
+import {
+  drawBatCape,
+  drawJetpackCape,
+  drawRainbowCape,
+  drawRoyalCape,
+  drawWingsCape,
+} from './capesCatalog'
 import { drawCrimsonScarf } from './scarf'
+import { drawKnotScarf, drawPlaidScarf } from './neckwear'
+import {
+  drawBellCollar,
+  drawBowtie,
+  drawChoker,
+  drawGoldChain,
+  drawTie,
+} from './neckwearCatalog'
 import type { MascotOutfit } from '../../../shared/types'
 import type { WardrobeSeason } from './season'
 
@@ -18,50 +51,50 @@ interface Hat {
   radius: number
 }
 
-// 帽冠的高度和重心不同，半径按实际佩戴效果调整。
+// 帽冠高度和重心不同，半径按实际佩戴效果逐项校准。
 export const hats: Catalog<'hat', Hat> = {
-  crown: { name: 'Crown', draw: headpiece('crown'), radius: 0.3 },
-  phones: { name: 'Headphones', draw: headpiece('phones'), radius: 0.62 },
-  hood: { name: 'Hood', draw: headpiece('hood'), radius: 0.63 },
-  frog: { name: 'Frog hat', draw: headpiece('frog'), radius: 0.55 },
-  bamboo: {
-    name: 'Bamboo hat',
-    draw: drawBambooHat,
-    radius: 0.59,
-  },
-  beret: { name: 'Artist’s beret', draw: drawBeret, radius: 0.465 },
-  tiger: {
-    name: 'Tiger hat',
-    draw: drawTigerHat,
-    radius: 0.49,
-    season: 'newYear',
-  },
-  rabbit: {
-    name: 'Rabbit crown',
-    draw: drawRabbitCrown,
-    radius: 0.37,
-    season: 'moonFestival',
-  },
-  santa: {
-    name: 'Santa hat',
-    draw: drawSantaHat,
-    radius: 0.445,
-    season: 'winter',
-  },
+  crown: { name: 'Crown', draw: drawCrownHat, radius: 0.44 },
+  headphones: { name: 'Cat headphones', draw: drawHeadphonesHat, radius: 0.69 },
+  frog: { name: 'Frog hat', draw: drawFrogHat, radius: 0.61 },
+  box: { name: 'Cardboard box', draw: drawBoxHat, radius: 0.62 },
+  hood: { name: 'Hacker hood', draw: drawHoodHat, radius: 0.68 },
+  straw: { name: 'Straw hat', draw: drawStrawHat, radius: 0.62 },
+  wizard: { name: 'Wizard hat', draw: drawWizardHat, radius: 0.62 },
+  halo: { name: 'Angel halo', draw: drawHaloHat, radius: 0.46 },
+  horns: { name: 'Devil horns', draw: drawHornsHat, radius: 0.56 },
+  caishen: { name: 'Wealth cap', draw: drawCaishenHat, radius: 0.55 },
+  chef: { name: 'Chef hat', draw: drawChefHat, radius: 0.54 },
+  astro: { name: 'Astro helmet', draw: drawAstroHat, radius: 0.72 },
+  beret: { name: 'Strawberry beret', draw: drawBeretHat, radius: 0.5 },
+  sleepcap: { name: 'Sleep cap', draw: drawSleepcapHat, radius: 0.58 },
+  cap: { name: 'Retro cap', draw: drawCapHat, radius: 0.52 },
+  pirate: { name: 'Pirate hat', draw: drawPirateHat, radius: 0.6 },
+  pumpkin: { name: 'Pumpkin hat', draw: drawPumpkinHat, radius: 0.54 },
+  twintail: { name: 'Diva twintails', draw: drawTwintailHat, radius: 0.69 },
+  bamboo: { name: 'Bamboo hat', draw: drawBambooHat, radius: 0.6 },
+  santa: { name: 'Santa hat', draw: drawSantaHat, radius: 0.47 },
 }
 
 export const neckwear: Catalog<'scarf', { draw: typeof drawCrimsonScarf }> = {
+  bell: { name: 'Bell collar', draw: drawBellCollar },
+  chain: { name: 'Gold chain', draw: drawGoldChain },
+  tie: { name: 'Striped tie', draw: drawTie },
+  bowtie: { name: 'Red bowtie', draw: drawBowtie },
   crimson: { name: 'Crimson scarf', draw: drawCrimsonScarf },
-  seal: { name: 'Jade seal', draw: drawSealPendant },
-  knot: { name: 'Lucky knot', draw: drawKnotScarf, season: 'newYear' },
-  osmanthus: { name: 'Osmanthus tassel', draw: drawOsmanthusScarf, season: 'moonFestival' },
-  plaid: { name: 'Snow plaid', draw: drawPlaidScarf, season: 'winter' },
+  plaid: { name: 'Snow plaid', draw: drawPlaidScarf },
+  knot: { name: 'Lucky knot', draw: drawKnotScarf },
+  choker: { name: 'Cyber choker', draw: drawChoker },
 }
 
 export const capes: Catalog<'cape', { draw: typeof drawTealCape }> = {
+  royal: { name: 'Royal mantle', draw: drawRoyalCape },
+  rainbow: { name: 'Rainbow trail', draw: drawRainbowCape },
+  wings: { name: 'Angel wings', draw: drawWingsCape },
+  bat: { name: 'Bat wings', draw: drawBatCape },
+  jetpack: { name: 'Jetpack', draw: drawJetpackCape },
+  brocade: { name: 'Gold brocade', draw: drawBrocadeCape },
+  moon: { name: 'Moon gauze', draw: drawMoonCape },
   teal: { name: 'Teal cape', draw: drawTealCape },
-  brocade: { name: 'Gold brocade', draw: drawBrocadeCape, season: 'newYear' },
-  moon: { name: 'Moon gauze', draw: drawMoonCape, season: 'moonFestival' },
 }
 
 function choices<Id extends string>(items: Record<Id, Item>, empty: string) {
@@ -72,34 +105,37 @@ function choices<Id extends string>(items: Record<Id, Item>, empty: string) {
 }
 
 const wardrobe: { [S in Slot]: readonly Choice<S>[] } = {
+  hat: choices(hats, 'No hat'),
   face: choices(
     {
-      round: { name: 'Glasses' },
       shades: { name: 'Pixel shades' },
-      patch: { name: 'Eye patch' },
+      round: { name: 'Round glasses' },
       vr: { name: 'VR visor' },
-      blush: { name: 'Blush' },
+      patch: { name: 'Eye patch' },
+      blush: { name: 'Peach blush' },
       bandage: { name: 'Bandage' },
+      monocle: { name: 'Monocle' },
+      star: { name: 'Star stickers' },
     },
     'No facewear',
   ),
-  desk: [
-    { id: 'wood', name: 'Wood' },
-    { id: 'bongo', name: 'Bongos' },
-    { id: 'piano', name: 'Piano' },
-    { id: 'rgb', name: 'RGB keys' },
-    { id: 'dj', name: 'DJ deck' },
-    { id: 'arcade', name: 'Arcade' },
-  ],
-  hat: choices(hats, 'No hat'),
   scarf: choices(neckwear, 'No neckwear'),
   cape: choices(capes, 'No cape'),
+  desk: [
+    { id: 'bongo', name: 'Bongos' },
+    { id: 'wood', name: 'Wood desk' },
+    { id: 'rgb', name: 'RGB keys' },
+    { id: 'piano', name: 'Piano' },
+    { id: 'dj', name: 'DJ deck' },
+    { id: 'arcade', name: 'Arcade' },
+    { id: 'hacker', name: 'Terminal' },
+    { id: 'mahjong', name: 'Tea table' },
+  ],
 }
 
 export function wardrobeChoices<S extends Slot>(slot: S, season?: WardrobeSeason): readonly Choice<S>[] {
   const items: readonly Choice<S>[] = wardrobe[slot]
   if (!season) return items
-  // 不穿戴固定在首位，节令不参与配置保存或饰品解锁。
   return [
     items[0],
     ...items.filter((item) => item.season === season),

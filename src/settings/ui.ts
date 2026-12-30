@@ -1,15 +1,19 @@
 import { actor } from '../characters/registry'
 import { invoke } from '@tauri-apps/api/core'
+
 export const english = navigator.language.startsWith('en')
 export const t = (zh: string, en: string) => (english ? en : zh)
+
 export function skinName(id: keyof typeof actor.skins) {
   const skin = actor.skins[id]
   return t(skin.name, skin.english)
 }
+
 const paths = {
   kits: 'm12 2 3 6.6 7.1 1-5.2 5.1 1.2 7.1L12 18.3l-6.2 3.5L7 14.7 1.8 9.6l7.1-1z',
   shuffle: 'M3 6h3c5 0 6 12 11 12h4m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3',
   undo: 'M4 4v6h6M4 10a8.5 8.5 0 1 1 1 7',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm5 12 4.5 4.5',
 
   skin: 'M3 11 4 4l5 3a10 10 0 0 1 6 0l5-3 1 7c3 13-21 13-18 0ZM8 12v1m8-1v1m-6 2q2 2 4 0',
   outfit: 'M8 3 2 6l2 6 3-1v10h10V11l3 1 2-6-6-3a4 4 0 0 1-8 0Z',
@@ -34,6 +38,7 @@ const paths = {
   shy: 'M8.5 11v.5m7-.5v.5M10 15q2 2 4 0M5 13.5l-.4 1m2.8-1L7 14.5m10-1-.4 1m2.8-1-.4 1',
   aloof: 'M6.5 10h3m5 0h3m-9.5.5v1m8-1v1M10.5 16h3',
 }
+
 export function icon(name: keyof typeof paths, face = false) {
   return (
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -43,9 +48,11 @@ export function icon(name: keyof typeof paths, face = false) {
     '"/></svg>'
   )
 }
+
 export function openSettings() {
   void invoke('settings').catch(console.error)
 }
+
 export function element<K extends keyof HTMLElementTagNameMap>(
   parent: HTMLElement,
   tag: K,

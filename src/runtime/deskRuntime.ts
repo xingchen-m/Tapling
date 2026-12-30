@@ -13,7 +13,13 @@ import type { MascotLoadout } from '../shared/types'
 
 function mount() {
   migratePreferences(localStorage)
-  const preview = getCurrentWindow().label === 'settings'
+  const preview = (() => {
+    try {
+      return getCurrentWindow().label === 'settings'
+    } catch {
+      return new URLSearchParams(location.search).has('settings')
+    }
+  })()
   document.documentElement.lang = english ? 'en' : 'zh-CN'
   const canvas = document.createElement('canvas')
   if (!preview) document.body.append(canvas)
@@ -291,7 +297,7 @@ function mount() {
   canvas.addEventListener('contextmenu', onContextMenu)
 
   resize()
-  if (preview) void invoke('focus_window')
+  if (preview) void invoke('focus_window').catch(() => {})
   if (!document.hidden) raf = requestAnimationFrame(tick)
 }
 

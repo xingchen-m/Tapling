@@ -13,8 +13,8 @@ function place(ctx: CanvasRenderingContext2D, pose: CapePose) {
 }
 
 function drape(ctx: CanvasRenderingContext2D, side: number, lift: number, flying = false) {
-  const spread = flying ? (side > 0 ? 1.22 : 0.68) : 1
-  ctx.transform(side * spread, lift, 0, flying ? 0.8 : 1, 0, 56 * lift)
+  const spread = flying ? (side > 0 ? 1.36 : 0.78) : 1.26
+  ctx.transform(side * spread, lift, 0, flying ? 0.85 : 1.12, 0, 56 * lift - 18)
 }
 
 function stroke(ctx: CanvasRenderingContext2D, path: Path2D, color: string, width: number) {

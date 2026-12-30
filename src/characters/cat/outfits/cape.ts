@@ -46,9 +46,9 @@ export function drawTealCape(ctx: CanvasRenderingContext2D, pose: CapePose, laye
   for (const side of [-1, 1]) {
     ctx.save()
     if (back) {
-      const span = pose.flying ? (side > 0 ? 1.28 : 0.68) : 1
+      const span = pose.flying ? (side > 0 ? 1.38 : 0.76) : 1.24
       const lift = pose.flutter * (side > 0 ? 0.18 : 0.12)
-      ctx.transform(side * span, lift, 0, pose.flying ? 0.8 : 1, 0, 56 * lift)
+      ctx.transform(side * span, lift, 0, pose.flying ? 0.85 : 1.12, 0, 56 * lift - 18)
     } else ctx.scale(side, 1)
     const panel = back ? cape.mantle : cape.shoulder
     ctx.fillStyle = silk

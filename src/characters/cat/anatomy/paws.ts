@@ -240,8 +240,10 @@ export function drawCatPaws(ctx: CanvasRenderingContext2D, scene: PawScene) {
       }
     }
     fill.closePath()
-    ctx.fillStyle = scene.skin.coat
+    if (scene.skin.alpha !== undefined) ctx.globalAlpha *= scene.skin.alpha
+    ctx.fillStyle = scene.skin.paw
     ctx.fill(fill)
+    ctx.globalAlpha = 1
     ctx.strokeStyle = scene.skin.edge
     ctx.lineWidth = scene.skin.line
     ctx.stroke(rim)

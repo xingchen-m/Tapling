@@ -14,52 +14,90 @@ import {
 } from '../storage/preferences'
 import { icon, skinName, t, element } from './ui'
 import { thumbnail } from './thumbnail'
-
 import { inputSettings } from './inputSettings'
 import { slots, lookOf, matches, searchPresets, type Look } from '../characters/cat/presets'
 import type { PreviewMove, CatOptions } from '../characters/cat/options'
-const zh = {
+
+const zh: Record<string, string> = {
+  // 帽子
   crown: '皇冠',
-  phones: '耳机',
-  hood: '连帽兜',
-  frog: '青蛙帽',
-  round: '圆框眼镜',
+  headphones: '猫耳耳机',
+  frog: '青蛙头套',
+  box: '瓦楞纸箱',
+  hood: '暗夜兜帽',
+  straw: '航海草帽',
+  wizard: '星月巫师帽',
+  halo: '圣光环',
+  horns: '恶魔角',
+  caishen: '财神官帽',
+  chef: '大厨高帽',
+  astro: '宇航头盔',
+  beret: '草莓贝雷帽',
+  sleepcap: '长尾睡帽',
+  cap: '红白鸭舌帽',
+  pirate: '海盗帽',
+  pumpkin: '南瓜帽',
+  twintail: '歌姬双马尾',
+  bamboo: '青竹斗笠',
+  santa: '圣诞帽',
+  // 脸饰
   shades: '像素墨镜',
+  round: '圆框眼镜',
+  vr: 'VR 护目镜',
   patch: '海盗眼罩',
-  vr: 'VR 眼罩',
-  blush: '腮红贴',
+  blush: '元气腮红',
   bandage: '创可贴',
-  wood: '原木桌',
+  monocle: '单片眼镜',
+  star: '星星贴',
+  // 颈饰
+  bell: '金铃铛项圈',
+  chain: '暴富大金链',
+  tie: '斜纹领带',
+  bowtie: '红蝴蝶结',
+  crimson: '侠客红围巾',
+  plaid: '格纹围巾',
+  knot: '中国结',
+  choker: '赛博颈环',
+  // 披风
+  royal: '皇家红绒',
+  rainbow: '彩虹拖尾',
+  wings: '天使羽翼',
+  bat: '恶魔蝙蝠翼',
+  jetpack: '宇航背包',
+  brocade: '祥云锦缎',
+  moon: '星穹月纱',
+  teal: '青黛侠客',
+  // 桌面
   bongo: '邦戈鼓',
-  piano: '钢琴',
+  wood: '原木桌',
   rgb: 'RGB 键盘',
-  dj: '打碟台',
-  arcade: '街机',
+  piano: '钢琴',
+  dj: 'DJ 打碟台',
+  arcade: '复古街机',
+  hacker: '终端键盘',
+  mahjong: '红木茶案',
+  // 性格
   playful: '顽皮',
   curious: '好奇',
   laidBack: '慵懒',
   lively: '活泼',
   shy: '腼腆',
   aloof: '高冷',
+  // 通用与特效色
   none: '无',
-  bamboo: '斗笠',
-  tiger: '虎头帽',
-  rabbit: '兔耳',
-  santa: '圣诞帽',
-  beret: '贝雷帽',
-  crimson: '红围巾',
-  knot: '中国结',
-  seal: '玉印',
-  plaid: '格纹围巾',
-  osmanthus: '桂花',
-  teal: '青色',
-  brocade: '锦缎',
-  moon: '月纱',
   classic: '经典',
   gold: '金色',
   cinnabar: '朱砂',
   moonlight: '月光',
-  frost: '霜白',
+  frost: '冰青',
+}
+
+const categoryEn: Record<string, string> = {
+  经典本命: 'Classics',
+  热梗二创: 'Memes',
+  潮流赛博: 'Cyber',
+  奇幻萌趣: 'Fantasy',
+  国风节庆: 'Festive',
 }
 
 const pages = {
@@ -72,7 +110,9 @@ const pages = {
   input: t('输入系统', 'Input'),
   settings: t('通用设置', 'General'),
 }
+
 type Page = keyof typeof pages
+
 const labels = {
   hat: t('帽子', 'Hats'),
   face: t('脸饰', 'Face'),
@@ -80,9 +120,11 @@ const labels = {
   cape: t('披风', 'Capes'),
   desk: t('桌面', 'Desk'),
 }
+
 const intensity = { full: t('完整', 'Full'), subtle: t('轻微', 'Subtle'), off: t('关闭', 'Off') }
 type Slot = (typeof slots)[number]
 const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)]
+
 function randomLook(): Look {
   if (actor.presets.length) return pick(actor.presets).look
   const look = { ...actor.defaultLook, skin: pick(skins) }
@@ -90,12 +132,14 @@ function randomLook(): Look {
     Object.assign(look, { [slot]: pick(wardrobe[slot] as readonly { id: string }[]).id })
   return look
 }
+
 function action(parent: HTMLElement, label: string, handler: () => void, className = 'action') {
   const button = element(parent, 'button', className, label)
   button.ariaLabel = label
   button.onclick = handler
   return button
 }
+
 export function settingsPanel(
   canvas: HTMLCanvasElement,
   refresh: () => void,
@@ -108,16 +152,21 @@ export function settingsPanel(
   canvas.ariaLabel = t('桌宠预览', 'Pet preview')
   stage.append(canvas)
   const bar = element(stage, 'div', 'capsule')
+  const rankBadge = element(bar, 'span', 'capsule-rank')
+  rankBadge.hidden = true
   const title = element(bar, 'strong', '')
+
   function apply(look: Look) {
     wear(look)
     changed()
   }
+
   const shuffle = action(bar, t('随机一套', 'Shuffle'), () => apply(randomLook()), 'tool')
   const undo = action(bar, t('还原', 'Revert'), () => apply(initial), 'tool')
   shuffle.innerHTML = icon('shuffle')
   undo.innerHTML = icon('undo')
   for (const button of [shuffle, undo]) button.title = button.ariaLabel!
+
   const nav = element(root, 'nav', 'rail')
   nav.ariaLabel = t('桌宠设置', 'Pet settings')
   const profile = element(nav, 'div', 'profile')
@@ -134,15 +183,18 @@ export function settingsPanel(
   more.title = more.ariaLabel!
   const notice = element(nav, 'span', 'notice', t('目前只有猫咪', 'Only Cat is available'))
   notice.hidden = true
+
   const pane = element(root, 'main', 'pane')
   const header = element(pane, 'header', 'toolbar')
   const heading = element(header, 'h1', '')
   const content = element(pane, 'section', 'content')
   const tabs = new Map<Page, HTMLButtonElement>()
+
   let current: Page = 'kits'
   let slot: Slot = 'hat'
-  let query = '',
-    category = ''
+  let query = ''
+  let category = ''
+
   for (const id of Object.keys(pages) as Page[]) {
     if (id === 'kits' || id === 'effects')
       element(nav, 'h2', '', id === 'kits' ? t('猫咪', 'Cat') : t('系统', 'System'))
@@ -150,6 +202,7 @@ export function settingsPanel(
     button.innerHTML = icon(id) + pages[id]
     tabs.set(id, button)
   }
+
   root.onmousedown = (e) => {
     if (
       e.button === 0 &&
@@ -173,6 +226,7 @@ export function settingsPanel(
       void invoke('close_settings')
     }
   })
+
   const input = element(pane, 'section', 'input-page')
   inputSettings(input)
 
@@ -180,10 +234,12 @@ export function settingsPanel(
     refresh()
     render()
   }
+
   function select<K extends Exclude<keyof MascotLoadout, 'character'>>(key: K, value: MascotLoadout[K]) {
     save(key, value)
     changed()
   }
+
   function show(id: Page) {
     current = id
     notice.hidden = true
@@ -192,44 +248,73 @@ export function settingsPanel(
     content.scrollTop = 0
     render()
   }
+
   function render() {
     const focus = document.activeElement?.getAttribute('aria-label')
     const y = content.scrollTop
     const value = loadout()
     const look = lookOf(value)
     const kit = actor.presets.find((p) => matches(p.look, look))
-    title.textContent =
-      kit?.name ??
-      (matches(look, { ...actor.defaultLook, skin: look.skin })
+
+    if (kit) {
+      rankBadge.hidden = false
+      rankBadge.textContent = '#' + kit.rank
+      rankBadge.className = 'capsule-rank' + (kit.rank <= 3 ? ` top-${kit.rank}` : '')
+      title.textContent = t(kit.name, kit.english)
+    } else {
+      rankBadge.hidden = true
+      title.textContent = matches(look, { ...actor.defaultLook, skin: look.skin })
         ? skinName(look.skin)
-        : skinName(look.skin) + t(' · 自定义', ' · Custom'))
+        : skinName(look.skin) + t(' · 自定义', ' · Custom')
+    }
     title.title = title.textContent
     undo.disabled = matches(look, initial)
+
     header.replaceChildren(heading)
     content.replaceChildren()
     content.className = 'content ' + current
     input.hidden = current !== 'input'
     content.hidden = !input.hidden
-    function card(grid: HTMLElement, label: string, look: Look, selected: boolean, onClick: () => void) {
-      const button = action(grid, label, onClick, 'card')
-      button.replaceChildren(thumbnail(look))
-      button.style.setProperty('--backdrop', actor.skins[look.skin].backdrop)
+
+    function card(
+      grid: HTMLElement,
+      label: string,
+      previewLook: Look,
+      selected: boolean,
+      onClick: () => void,
+      framing: Parameters<typeof thumbnail>[1] = 'full',
+      defer = false,
+      isNone = false,
+    ) {
+      const button = action(grid, label, onClick, isNone ? 'card is-none' : 'card')
+      button.replaceChildren(thumbnail(previewLook, framing, defer))
+      button.style.setProperty('--backdrop', actor.skins[previewLook.skin].backdrop)
       element(button, 'span', 'caption', label)
       button.setAttribute('aria-pressed', String(selected))
       if (selected) element(button, 'span', 'tick').innerHTML = icon('check')
       return button
     }
+
     function skinGrid(items = skins) {
       const grid = element(content, 'div', 'grid')
-      for (const skin of items)
-        card(grid, skinName(skin), { ...actor.defaultLook, skin }, look.skin === skin, () =>
-          select('skin', skin),
-        )
+      items.forEach((skin, idx) =>
+        card(
+          grid,
+          skinName(skin),
+          { ...actor.defaultLook, skin },
+          look.skin === skin,
+          () => select('skin', skin),
+          'full',
+          idx >= 9,
+        ),
+      )
     }
+
     function group(label: string) {
       element(content, 'h2', '', label)
       return element(content, 'div', 'group')
     }
+
     function toggle(parent: HTMLElement, name: string, description: string, field: keyof CatOptions) {
       const label = element(parent, 'label', 'row')
       const copy = element(label, 'div', '')
@@ -242,55 +327,66 @@ export function settingsPanel(
       check.setAttribute('role', 'switch')
       check.onchange = () => select(field, check.checked)
     }
+
     switch (current) {
       case 'kits': {
-        if (!actor.presets.length) {
-          const empty = element(content, 'div', 'empty')
-          element(empty, 'strong', '', t('还没有套装', 'No collections yet'))
-          element(empty, 'p', 'hint', t('先挑一款皮肤，再搭配喜欢的装扮。', 'Choose a skin and dress it up.'))
-          action(empty, t('去搭配', 'Open wardrobe'), () => show('outfit'))
-          const sub = element(content, 'div', 'subhead')
-          element(sub, 'h2', '', t('选择皮肤', 'Choose a skin'))
-          action(sub, t('全部皮肤 ›', 'All skins ›'), () => show('skin'))
-          skinGrid(skins.slice(0, 3))
-          const desks = element(content, 'div', 'subhead')
-          element(desks, 'h2', '', t('试试桌面', 'Try a desk'))
-          action(desks, t('全部桌面 ›', 'All desks ›'), () => {
-            slot = 'desk'
-            show('outfit')
-          })
-          const samples = element(content, 'div', 'grid')
-          for (const item of wardrobe.desk.slice(1, 4)) {
-            const option = { ...look, desk: item.id }
-            card(samples, t(zh[item.id], item.name), option, item.id === look.desk, () => apply(option))
-          }
-          break
-        }
-        const search = element(header, 'input', 'search')
+        const searchWrap = element(header, 'div', 'search-wrap')
+        searchWrap.innerHTML = icon('search')
+        const search = element(searchWrap, 'input', 'search')
         search.type = 'search'
         search.value = query
-        search.placeholder = t('搜索套装', 'Search sets')
+        search.placeholder = t('搜索套装或编号', 'Search name or #')
         search.ariaLabel = search.placeholder
-        const filter = element(content, 'select', 'filter')
-        filter.ariaLabel = t('分类', 'Category')
-        for (const name of ['', ...new Set(actor.presets.map((k) => k.category))])
-          filter.add(new Option(name || t('全部分类', 'All categories'), name))
-        filter.value = category
+
+        const categories = ['', ...new Set(actor.presets.map((k) => k.category))]
+        const pillBar = element(content, 'div', 'pills')
+        pillBar.setAttribute('role', 'tablist')
+        pillBar.ariaLabel = t('分类筛选', 'Filter by category')
+        const pillButtons = new Map<string, HTMLButtonElement>()
+        for (const cat of categories) {
+          const count = cat
+            ? actor.presets.filter((p) => p.category === cat).length
+            : actor.presets.length
+          const label = cat ? t(cat, categoryEn[cat] ?? cat) : t('全部', 'All')
+          const pill = element(pillBar, 'button', 'pill')
+          pill.setAttribute('role', 'tab')
+          pill.setAttribute('aria-pressed', String(category === cat))
+          pill.ariaLabel = label
+          element(pill, 'span', '', label)
+          element(pill, 'em', 'pill-count', String(count))
+          pill.onclick = () => {
+            category = cat
+            for (const [k, btn] of pillButtons) btn.setAttribute('aria-pressed', String(k === cat))
+            results()
+          }
+          pillButtons.set(cat, pill)
+        }
+
         const grid = element(content, 'div', 'grid')
         function results() {
           grid.replaceChildren()
-          for (const item of searchPresets(actor.presets, query, category)) {
-            const button = card(grid, item.name, item.look, matches(item.look, look), () => apply(item.look))
-            element(button, 'span', 'rank', '#' + item.rank)
+          const items = searchPresets(actor.presets, query, category)
+          items.forEach((item, idx) => {
+            const label = t(item.name, item.english)
+            const button = card(
+              grid,
+              label,
+              item.look,
+              matches(item.look, look),
+              () => apply(item.look),
+              'full',
+              idx >= 9,
+            )
+            const badge = element(button, 'span', 'rank', '#' + item.rank)
+            if (item.rank <= 3) badge.classList.add('top-' + item.rank)
+          })
+          if (!grid.childElementCount) {
+            const empty = element(grid, 'div', 'empty-search')
+            element(empty, 'p', 'hint', t('未找到匹配的套装', 'No matching collections'))
           }
-          if (!grid.childElementCount) element(grid, 'p', 'hint', t('未找到套装', 'No results'))
         }
         search.oninput = () => {
           query = search.value
-          results()
-        }
-        filter.onchange = () => {
-          category = filter.value
           results()
         }
         results()
@@ -301,23 +397,37 @@ export function settingsPanel(
         break
       case 'outfit': {
         const segments = element(content, 'div', 'segmented')
-        for (const key of slots)
-          action(segments, labels[key], () => {
+        for (const key of slots) {
+          const btn = action(segments, labels[key], () => {
             slot = key
             show('outfit')
-          }).setAttribute('aria-pressed', String(slot === key))
-        const grid = element(content, 'div', 'grid')
-        for (const item of wardrobe[slot]) {
-          const option = { ...look, [slot]: item.id }
-          card(grid, t(zh[item.id], item.name), option, item.id === look[slot], () => apply(option))
+          })
+          btn.setAttribute('aria-pressed', String(slot === key))
+          const active = look[key] !== actor.defaultLook[key]
+          if (active) element(btn, 'span', 'slot-dot')
         }
+        const grid = element(content, 'div', 'grid')
+        wardrobe[slot].forEach((item, idx) => {
+          const option = { ...look, [slot]: item.id }
+          const label = t(zh[item.id] ?? item.name, item.name)
+          card(
+            grid,
+            label,
+            option,
+            item.id === look[slot],
+            () => apply(option),
+            slot,
+            idx >= 9,
+            item.id === 'none',
+          )
+        })
         break
       }
       case 'traits': {
         const traits = group(t('性格气质', 'Temperament'))
         traits.classList.add('choices')
         for (const id of personalities) {
-          const name = t(zh[id], MASCOT_PERSONALITIES[id].name)
+          const name = t(zh[id] ?? id, MASCOT_PERSONALITIES[id].name)
           const button = action(traits, name, () => select('personality', id))
           button.innerHTML = icon(id, true) + name
           button.setAttribute('aria-pressed', String(value.personality === id))
@@ -373,7 +483,7 @@ export function settingsPanel(
         colors.classList.add('swatches')
         for (const ink of effectColors) {
           const spec = hearts[ink]
-          const button = action(colors, t(zh[ink], spec.name), () => select('ink', ink))
+          const button = action(colors, t(zh[ink] ?? spec.name, spec.name), () => select('ink', ink))
           button.style.setProperty('--color', spec.color)
           button.setAttribute('aria-pressed', String(value.ink === ink))
         }
@@ -408,15 +518,18 @@ export function settingsPanel(
         break
       }
     }
+
     content.scrollTop = y
     if (focus)
       Array.from(content.querySelectorAll<HTMLElement>('[aria-label]'))
         .find((el) => el.ariaLabel === focus)
         ?.focus({ preventScroll: true })
   }
+
   show(current)
   watchPreferences(render)
 }
+
 function svg(id: Parameters<typeof icon>[0]) {
   const span = document.createElement('span')
   span.innerHTML = icon(id)

@@ -62,7 +62,15 @@ export function drawCatHead(
   body.addPath(pose?.fill ?? (hat ? parts.capped : parts.head), offset)
   ctx.save()
   ctx.lineJoin = 'round'
-  ctx.fillStyle = skin.coat
+  if (skin.alpha !== undefined) ctx.globalAlpha *= skin.alpha
+  if (skin.coatTop && skin.coatBottom) {
+    const grad = ctx.createLinearGradient(0, -0.52 + bounce, 0, 0.42 + bounce)
+    grad.addColorStop(0, skin.coatTop)
+    grad.addColorStop(1, skin.coatBottom)
+    ctx.fillStyle = grad
+  } else {
+    ctx.fillStyle = skin.coat
+  }
   ctx.strokeStyle = skin.edge
   ctx.lineWidth = skin.line
   ctx.fill(body)
@@ -75,7 +83,7 @@ export function drawCatHead(
     ctx.stroke(rim)
   } else ctx.stroke(body)
   ctx.translate(0, bounce)
-  ctx.fillStyle = skin.pad
+  ctx.fillStyle = skin.earFill ?? skin.pad
   if (skin.ears) ctx.fill(hat ? parts.folded : parts.ears)
   ctx.restore()
   return body
@@ -106,7 +114,7 @@ export function drawCatFace(
     (dressed || striking ? -0.052 : -0.003) + pose.lookY * 0.016 - pose.hide * 0.1,
   )
   ctx.rotate(striking ? 0.045 : 0.083)
-  ctx.fillStyle = '#fbe1e5'
+  ctx.fillStyle = skin.blushColor ?? '#fbe1e5'
   if (skin.blush && !striking) oval(ctx, -0.385, 0.038, 0.078, 0.051, 0.21)
   if (skin.blush && !striking) oval(ctx, 0.387, 0.03, 0.08, 0.052, -0.17)
   ctx.fillStyle = ctx.strokeStyle = skin.eyes
@@ -120,6 +128,10 @@ export function drawCatFace(
     const open = side < 0 ? pose.leftEye : pose.rightEye
     ctx.save()
     ctx.translate((striking ? 0.235 : 0.247) * side, -0.014)
+    if (skin.eyeGlow) {
+      ctx.shadowColor = skin.eyeGlow
+      ctx.shadowBlur = 8
+    }
     if (expr === 'happy') ctx.stroke(parts.happy)
     else if (expr === 'sleep' || open < 0.15) ctx.stroke(parts.sleeping)
     else if (expr === 'dizzy') {
