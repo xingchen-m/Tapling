@@ -8,7 +8,7 @@
     "dev": "bun build.ts --native-only && tauri dev",
     "package": "tauri build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --pool threads --experimental.fsModuleCache"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
