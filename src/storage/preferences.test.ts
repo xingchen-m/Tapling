@@ -12,6 +12,8 @@ import {
   clearOutfit,
   clearSlot,
   getTheme,
+  getPerformanceProfile,
+  setPerformanceProfile,
   setTheme,
   selectCharacter,
   watchPreferences,
@@ -267,4 +269,24 @@ it('套装优先于皮肤主题，手动墨色优先于推荐色', () => {
   save('ink', 'frost')
   clearSlot('cape')
   expect(loadout()).toMatchObject({ ink: 'frost', vfxTheme: 'stars' })
+})
+
+it('性能模式跨窗口同步，非法值及恢复默认回到智能模式', () => {
+  const storage = memory({ 'app.performance': 'invalid' })
+  vi.stubGlobal('window', new EventTarget())
+  expect(getPerformanceProfile()).toBe('auto')
+  const update = vi.fn()
+  const sync = vi.fn()
+  const stop = watchPreferences(update, sync)
+  for (const mode of ['eco', 'balanced', 'performance'] as const) {
+    setPerformanceProfile(mode)
+    window.dispatchEvent(Object.assign(new Event('storage'), { key: 'app.performance' }))
+    expect(getPerformanceProfile()).toBe(mode)
+  }
+  expect(sync).toHaveBeenCalledTimes(3)
+  expect(update).not.toHaveBeenCalled()
+  stop()
+  restoreDefaults()
+  expect(storage.getItem('app.performance')).toBeNull()
+  expect(getPerformanceProfile()).toBe('auto')
 })

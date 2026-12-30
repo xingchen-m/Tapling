@@ -38,6 +38,34 @@ function drumGeometry(play: PlayPose) {
   return { shape, left: barrel(-0.495, play.left.press), right: barrel(0.355, play.right.press) }
 }
 
+// 渐变属于当前画布，连续压力的中间值只使用一次。
+const drumPaint = new WeakMap<Ctx, CanvasGradient[]>()
+function drumColors(ctx: Ctx, x: number, y: number, press: number, index: number) {
+  let paints = drumPaint.get(ctx)
+  if (!paints) {
+    paints = []
+    drumPaint.set(ctx, paints)
+  }
+  let finish = paints[index]
+  if (!finish) {
+    finish = paints[index] = ctx.createLinearGradient(x - 0.42, 0, x + 0.42, 0)
+    finish.addColorStop(0, '#7d3e24')
+    finish.addColorStop(0.28, '#e39652')
+    finish.addColorStop(0.42, '#ffd38c')
+    finish.addColorStop(0.76, '#c46f35')
+    finish.addColorStop(1, '#753820')
+  }
+  const slot = 2 + index * 2 + press
+  let headGrad = paints[slot]
+  if (!headGrad) {
+    headGrad = ctx.createRadialGradient(x - 0.1, y - 0.04, 0.02, x, y, 0.38)
+    headGrad.addColorStop(0, press ? '#ffd59c' : '#fffaf0')
+    headGrad.addColorStop(1, press ? '#f2ab61' : '#f5d9aa')
+    if (press === 0 || press === 1) paints[slot] = headGrad
+  }
+  return { finish, headGrad }
+}
+
 // 只缓存完全按下或松开的四种组合，节奏动画的中间值保留原始精度。
 const drumPoses: ReturnType<typeof drumGeometry>[] = []
 function drums(ctx: Ctx, play: PlayPose) {
@@ -49,12 +77,7 @@ function drums(ctx: Ctx, play: PlayPose) {
   for (const side of sides) {
     const { x, y, barrel } = geometry[side]
     const press = play[side].press
-    const finish = ctx.createLinearGradient(x - 0.42, 0, x + 0.42, 0)
-    finish.addColorStop(0, '#7d3e24')
-    finish.addColorStop(0.28, '#e39652')
-    finish.addColorStop(0.42, '#ffd38c')
-    finish.addColorStop(0.76, '#c46f35')
-    finish.addColorStop(1, '#753820')
+    const { finish, headGrad } = drumColors(ctx, x, y, press, side === 'left' ? 0 : 1)
     ctx.fillStyle = finish
     ctx.fill(barrel)
     ctx.strokeStyle = '#3b2119'
@@ -80,9 +103,6 @@ function drums(ctx: Ctx, play: PlayPose) {
     ctx.strokeStyle = '#3b2119'
     ctx.lineWidth = 0.028
     ctx.stroke()
-    const headGrad = ctx.createRadialGradient(x - 0.1, y - 0.04, 0.02, x, y, 0.38)
-    headGrad.addColorStop(0, press ? '#ffd59c' : '#fffaf0')
-    headGrad.addColorStop(1, press ? '#f2ab61' : '#f5d9aa')
     ctx.beginPath()
     ctx.ellipse(x, y, 0.365, 0.118, 0, 0, 2 * Math.PI)
     ctx.fillStyle = headGrad

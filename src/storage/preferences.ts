@@ -1,3 +1,4 @@
+import { profiles, type PerformanceProfile } from '../engine/performance'
 import { characterKey, normalizeLook } from './look'
 export { characterKey } from './look'
 import { lookOf, matches, type Look, type Slot } from '../shared/look'
@@ -13,6 +14,13 @@ function read<T extends string>(key: string, choices: readonly T[], fallback = c
   const value = localStorage.getItem(key)
   return choices.find((id) => id === value) ?? fallback
 }
+export function getPerformanceProfile() {
+  return read('app.performance', profiles)
+}
+export function setPerformanceProfile(profile: PerformanceProfile) {
+  localStorage.setItem('app.performance', profile)
+}
+
 export function getTheme() {
   return read('app.theme', themes)
 }
@@ -93,13 +101,15 @@ export function restoreDefaults() {
   ])
     localStorage.removeItem(characterKey(field))
   localStorage.removeItem('app.theme')
+  localStorage.removeItem('app.performance')
   if (localStorage.getItem('inputStatus') !== 'disabled' || localStorage.getItem('input') === '1')
     localStorage.setItem('inputStatus', 'disable')
 }
 
-export function watchPreferences(update: () => void) {
+export function watchPreferences(update: () => void, performanceChanged = update) {
   const refresh = (event: StorageEvent) => {
     const field = event.key
+    if (field === 'app.performance') return performanceChanged()
     if (field === null || field === 'app.character') migratePreferences(localStorage)
     else if (field !== 'app.theme' && !field.startsWith(currentCharacter + '.')) return
     update()

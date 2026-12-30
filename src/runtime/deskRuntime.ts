@@ -1,8 +1,10 @@
+import { prepareHits } from '../engine/performance'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { monitor } from '../engine/input/monitor'
 import {
   getTheme,
+  getPerformanceProfile,
   migratePreferences,
   loadout as readLoadout,
   watchPreferences,
@@ -35,7 +37,8 @@ function mount() {
   let brain = new actor.Brain({ now: () => performance.now() / 1000, autonomous: !preview })
   let vfx = new actor.Effects()
   let dark = false
-  if (preview) settingsPanel(canvas, refresh, (move) => brain.preview(move))
+  let profile = getPerformanceProfile()
+  if (preview) settingsPanel(canvas, refresh, (move) => brain.preview(move), syncProfile)
 
   function syncTheme() {
     const choice = getTheme()
@@ -115,6 +118,7 @@ function mount() {
     vfx.react(snap, loadout, motion.matches)
     hitTest = actor.render(ctx, width, height, snap, vfx, {
       dark,
+      prepareHits: !pressed && !!hovered && prepareHits(profile, performance.now() - now),
       outfit: loadout,
       follow: loadout.follow,
       reducedMotion: motion.matches,
@@ -302,14 +306,18 @@ function mount() {
   }
 
   syncMotion()
+  function syncProfile() {
+    profile = getPerformanceProfile()
+  }
   function refresh() {
+    syncProfile()
     syncTheme()
     applyLoadout(readLoadout())
     draw(performance.now())
   }
   const bubble = preview ? undefined : quickActions(refresh)
   const stopInput = preview ? undefined : monitor((event) => brain.onInput(event))
-  const stopWatching = watchPreferences(refresh)
+  const stopWatching = watchPreferences(refresh, syncProfile)
   refresh()
   window.addEventListener('resize', resize)
   canvas.addEventListener('pointermove', onPointerMove)

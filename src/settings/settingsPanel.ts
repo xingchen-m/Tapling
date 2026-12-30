@@ -16,6 +16,8 @@ import {
   characterKey,
   themes,
   getTheme,
+  getPerformanceProfile,
+  setPerformanceProfile,
   setTheme,
   selectCharacter,
   effects,
@@ -27,7 +29,8 @@ import {
   restoreDefaults,
 } from '../storage/preferences'
 import { icon, skinName, t, element } from './ui'
-import { thumbnail } from './thumbnail'
+import { profiles } from '../engine/performance'
+import { thumbnail, syncThumbnailLimit } from './thumbnail'
 import { inputSettings } from './inputSettings'
 import { startupSettings } from './startupSettings'
 import { version } from '../../src-tauri/tauri.conf.json'
@@ -150,6 +153,7 @@ export function settingsPanel(
   canvas: HTMLCanvasElement,
   refresh: () => void,
   preview: (move: PreviewMove) => void,
+  syncProfile: () => void,
 ) {
   let history = new LookHistory()
   let character = currentCharacter
@@ -358,6 +362,7 @@ export function settingsPanel(
   }
 
   function render() {
+    syncThumbnailLimit()
     const focus = document.activeElement?.getAttribute('aria-label')
     const y = content.scrollTop
     const value = loadout()
@@ -809,6 +814,30 @@ export function settingsPanel(
             setTheme(id)
             changed()
           }).setAttribute('aria-pressed', String(getTheme() === id))
+        const performanceGroup = group(t('性能模式', 'Performance'))
+        performanceGroup.className = 'segmented'
+        const names = {
+          auto: t('智能', 'Auto'),
+          performance: t('高性能', 'Performance'),
+          balanced: t('均衡', 'Balanced'),
+          eco: t('节能', 'Eco'),
+        }
+        const selected = getPerformanceProfile()
+        for (const id of profiles) {
+          action(performanceGroup, names[id], () => {
+            if (id === selected) return
+            setPerformanceProfile(id)
+            syncProfile()
+            render()
+          }).setAttribute('aria-pressed', String(selected === id))
+        }
+        const hints = {
+          auto: t('根据设备和当前负载调整缓存与交互预计算。', 'Adapt caching and pointer preparation to the device and load.'),
+          performance: t('保留更多缩略图，悬停时提前准备点击区域。', 'Keep more previews and prepare hit areas on hover.'),
+          balanced: t('使用中等缓存，按需计算点击区域。', 'Use a medium cache and calculate hit areas on demand.'),
+          eco: t('减少缩略图缓存，按需计算点击区域。', 'Keep fewer previews and calculate hit areas on demand.'),
+        }
+        element(content, 'p', 'hint', hints[selected])
         element(content, 'h2', '', t('启动', 'Startup'))
         showStartup(content)
         const actions = group(t('桌宠', 'Companion'))

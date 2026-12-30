@@ -1,4 +1,6 @@
 import { actor, currentCharacter } from '../characters/registry'
+import { thumbnailLimit } from '../engine/performance'
+import { getPerformanceProfile } from '../storage/preferences'
 import type { Look } from '../shared/look'
 
 export type Framing = 'full' | 'hat' | 'face' | 'scarf' | 'cape' | 'desk'
@@ -8,7 +10,39 @@ let still = new actor.Brain().update(0)
 let restingStill = { ...still, gesture: { look: 0, lift: 0, blink: 0 } }
 let effects = new actor.Effects()
 const cache = new Map<string, HTMLCanvasElement>()
-const MAX_CACHE = 240
+let limit = thumbnailLimit(getPerformanceProfile(), navigator.hardwareConcurrency)
+
+// 保留常用套装，其他取景按最近使用顺序淘汰。全是套装时仍受总上限约束。
+function trimCache() {
+  while (cache.size > limit) {
+    let oldest: string | undefined
+    let fullCount = 0
+    for (const key of cache.keys()) {
+      oldest ??= key
+      if (!key.startsWith('full|')) {
+        oldest = key
+        break
+      }
+      if (++fullCount > actor.presets.length) break
+    }
+    if (oldest === undefined) break
+    cache.delete(oldest)
+  }
+}
+
+export function syncThumbnailLimit() {
+  limit = thumbnailLimit(getPerformanceProfile(), navigator.hardwareConcurrency)
+  trimCache()
+}
+
+function cachedCanvas(key: string) {
+  const source = cache.get(key)
+  if (source) {
+    cache.delete(key)
+    cache.set(key, source)
+  }
+  return source
+}
 
 const framingOffset: Record<Framing, { tx: number; ty: number; scale: number }> = {
   full: { tx: 0, ty: 0, scale: 0.88 },
@@ -54,14 +88,11 @@ function renderToCanvas(look: Look, framing: Framing) {
 
 function getOrRender(effectiveLook: Look, framing: Framing) {
   const key = lookKey(effectiveLook, framing)
-  let source = cache.get(key)
+  let source = cachedCanvas(key)
   if (!source) {
-    if (cache.size >= MAX_CACHE) {
-      const oldest = cache.keys().next().value
-      if (oldest) cache.delete(oldest)
-    }
     source = renderToCanvas(effectiveLook, framing)
     cache.set(key, source)
+    trimCache()
   }
   return source
 }
@@ -113,7 +144,7 @@ export function thumbnail(look: Look, framing: Framing = 'full', defer = false) 
   clone.width = 300
   clone.height = 226
 
-  const cached = cache.get(key)
+  const cached = cachedCanvas(key)
   if (cached) {
     clone.getContext('2d')!.drawImage(cached, 0, 0)
     return clone
