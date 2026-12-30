@@ -1,8 +1,9 @@
-import type { CatSkin } from '../skins'
+import { catSkins, type CatSkin } from '../skins'
 import type { Palette } from '../../../engine/render/palette'
 import type { Point } from '../../../shared/types'
 import type { MascotSnapshot } from '../brain'
 import { bareCheek, cappedCheek, rightCheek } from './cheeks'
+import { fillLimb, limbCoat, tintPaw, type LimbCoat } from './coat'
 
 type Paw = Point & { press: number; keyboard?: boolean; grip?: MascotSnapshot['pastime'] }
 export type DeskPaws = { left: Paw; right: Paw }
@@ -208,6 +209,9 @@ function alignWrist(control: Point, wrist: Point, tip: Point) {
   control.y = wrist.y + dy * k
 }
 
+const shoulderInset = 0.052
+const maxOverlap = 0.028
+
 function shapeArm(body: Torso, paw: Paw, side: number, raise: number) {
   const free = 1 - (paw.grip?.amount ?? 0)
   const rx = 0.153 + 0.012 * paw.press
@@ -240,8 +244,8 @@ function shapeArm(body: Torso, paw: Paw, side: number, raise: number) {
   const arm = new Path2D(edge)
   const start = path[0]
   const end = path[12]
-  const overlap = (1 - ease(lift * 2)) * 0.028
-  arm.bezierCurveTo(end.x, end.y - overlap, start.x - side * 0.052, start.y - overlap, start.x, start.y)
+  const overlap = (1 - ease(lift * 2)) * maxOverlap
+  arm.bezierCurveTo(end.x, end.y - overlap, start.x - side * shoulderInset, start.y - overlap, start.x, start.y)
   return {
     arm,
     edge,
@@ -274,22 +278,45 @@ export function deskArms(
 
 type Arms = ReturnType<typeof deskArms>
 
-function armColor(ctx: CanvasRenderingContext2D, limb: Limb, fur: CatSkin) {
-  if (fur.coat === fur.paw) return fur.coat
-  const coat = ctx.createLinearGradient(limb.cx, limb.cy, limb.palm.x, limb.palm.y + 0.04)
-  coat.addColorStop(0, fur.coat)
-  coat.addColorStop(0.69, fur.coat)
-  coat.addColorStop(1, fur.paw)
-  return coat
+// 桃桃的腮红、额头渐变和星空皮肤的星云都位于身体坐标 y ± 0.4x ≤ 0.38 内。
+// 用贝塞尔控制点的凸包排除完全在花纹之外的手臂，省去裁切和渐变重绘。
+function shoulderPattern(limb: Limb, coat: LimbCoat, side: number) {
+  const { skin, torso } = coat
+  if (skin !== catSkins.peach && skin !== catSkins.galaxy) return limb.arm
+  const { a, b, c, d, e, f } = torso
+  const nx = side * 0.4 * d - b
+  const ny = a - side * 0.4 * c
+  const limit = nx * e + ny * f + (a * d - b * c) * 0.38
+  const p = limb.path
+  // 肩口封闭曲线的两个控制点也要计入，取所有抬手高度的最大重叠。
+  if (nx * (p[0].x - side * shoulderInset) + ny * (p[0].y - maxOverlap) <= limit) return limb.arm
+  if (nx * p[12].x + ny * (p[12].y - maxOverlap) <= limit) return limb.arm
+  for (const point of p) if (nx * point.x + ny * point.y <= limit) return limb.arm
+  return null
 }
+
+// 掌垫和趾纹始终在掌心局部坐标内，复用轮廓，跟随当前帧的掌宽与旋转。
+function pawDetails() {
+  const pads = new Path2D()
+  pads.ellipse(0, 0.18, 0.51, 0.43, 0, 0, 2 * Math.PI)
+  pads.moveTo(-0.07, -0.47)
+  pads.ellipse(-0.32, -0.47, 0.25, 0.21, 0, 0, 2 * Math.PI)
+  pads.moveTo(0.54, -0.51)
+  pads.ellipse(0.3, -0.51, 0.24, 0.2, 0, 0, 2 * Math.PI)
+  const toes = new Path2D('M-0.23 0.92Q-0.34 0.71 -0.25 0.53M0.23 0.92Q0.3 0.7 0.21 0.55')
+  return { pads, toes }
+}
+
+let details: ReturnType<typeof pawDetails> | undefined
 
 function paintArm(
   ctx: CanvasRenderingContext2D,
   limb: Limb,
-  fur: CatSkin,
-  coat: string | CanvasGradient,
+  coat: LimbCoat,
   layered: boolean,
+  side: number,
 ) {
+  const { skin: fur } = coat
   const { arm, palm, rx, ry, angle, lift } = limb
   const { x, y } = palm
   const edge = layered ? forearm(limb.path) : limb.edge
@@ -297,10 +324,14 @@ function paintArm(
   ctx.lineCap = ctx.lineJoin = 'round'
   ctx.strokeStyle = fur.edge
   ctx.lineWidth = fur.line
-  ctx.fillStyle = coat
-  ctx.fill(layered ? edge : arm)
+  const fill = layered ? edge : arm
+  fillLimb(ctx, fill, coat, layered ? null : shoulderPattern(limb, coat, side))
+  if (fur.paw !== fur.coat) {
+    tintPaw(ctx, fill, fur, mix(limb.cx, x, 0.69), mix(limb.cy, y + 0.04, 0.69), x, y + 0.04)
+  }
   ctx.stroke(edge)
-  ctx.clip(arm)
+  const art = (details ??= pawDetails())
+  if (lift > 0) ctx.clip(arm)
   ctx.translate(x, y)
   ctx.rotate(angle)
   const turn = ease((lift - 0.151) / 0.428)
@@ -308,22 +339,11 @@ function paintArm(
   if (turn > 0) {
     ctx.scale(turn, turn)
     ctx.fillStyle = fur.pad
-    ctx.beginPath()
-    ctx.ellipse(0, 0.18, 0.51, 0.43, 0, 0, 2 * Math.PI)
-    ctx.moveTo(-0.07, -0.47)
-    ctx.ellipse(-0.32, -0.47, 0.25, 0.21, 0, 0, 2 * Math.PI)
-    ctx.moveTo(0.54, -0.51)
-    ctx.ellipse(0.3, -0.51, 0.24, 0.2, 0, 0, 2 * Math.PI)
-    ctx.fill()
+    ctx.fill(art.pads)
   } else {
     ctx.strokeStyle = fur.crease
     ctx.lineWidth = 0.13
-    ctx.beginPath()
-    ctx.moveTo(-0.23, 0.92)
-    ctx.quadraticCurveTo(-0.34, 0.71, -0.25, 0.53)
-    ctx.moveTo(0.23, 0.92)
-    ctx.quadraticCurveTo(0.3, 0.7, 0.21, 0.55)
-    ctx.stroke()
+    ctx.stroke(art.toes)
   }
   ctx.restore()
 }
@@ -359,6 +379,7 @@ export function paintDeskArms(
   scale: number,
   front: Path2D,
   skin: CatSkin,
+  torso: DOMMatrix,
   drawCollar?: () => void,
   contactShadow = false,
 ) {
@@ -377,25 +398,22 @@ export function paintDeskArms(
   ctx.fill(right.arm)
   ctx.restore()
 
-  const leftCoat = armColor(ctx, left, skin)
-  const rightCoat = armColor(ctx, right, skin)
+  const coat = limbCoat(ctx, skin, torso, front)
   if (drawCollar) {
     // 先铺连续的肩根底色，领口只覆盖实际相交的部分，前臂再从领口前伸出。
     ctx.save()
-    ctx.fillStyle = leftCoat
     ctx.strokeStyle = skin.edge
     ctx.lineWidth = skin.line
     ctx.lineCap = ctx.lineJoin = 'round'
-    ctx.fill(left.arm)
+    fillLimb(ctx, left.arm, coat, shoulderPattern(left, coat, -1))
     ctx.stroke(left.edge)
-    ctx.fillStyle = rightCoat
-    ctx.fill(right.arm)
+    fillLimb(ctx, right.arm, coat, shoulderPattern(right, coat, 1))
     ctx.stroke(right.edge)
     ctx.restore()
     drawCollar()
   }
-  paintArm(ctx, left, skin, leftCoat, !!drawCollar)
-  paintArm(ctx, right, skin, rightCoat, !!drawCollar)
+  paintArm(ctx, left, coat, !!drawCollar, -1)
+  paintArm(ctx, right, coat, !!drawCollar, 1)
 }
 
 export function hitDeskArms(ctx: CanvasRenderingContext2D, arms: Arms, x: number, y: number) {

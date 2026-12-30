@@ -4,6 +4,7 @@ import { markings, type CatSkin } from '../skins'
 import type { MascotExpression } from '../../../shared/types'
 import { CAT_DESK_TILT } from './desk'
 import { bareCheek, cappedCheek, rightCheek } from './cheeks'
+import { coatPaint } from './coat'
 
 const circle = 2 * Math.PI
 
@@ -61,33 +62,22 @@ export function drawCatHead(
   skin: CatSkin,
 ) {
   const parts = (art ??= shapes())
-  const body = new Path2D()
   const pose = striking ? (hat ? parts.outlines.capped : parts.outlines.bare) : undefined
-  const offset = new DOMMatrix().translateSelf(0, bounce)
-  body.addPath(pose?.fill ?? (hat ? parts.capped : parts.head), offset)
+  const body = pose?.fill ?? (hat ? parts.capped : parts.head)
   ctx.save()
+  ctx.translate(0, bounce)
   ctx.lineJoin = 'round'
   if (skin.alpha !== undefined) ctx.globalAlpha *= skin.alpha
-  if (skin.coatTop && skin.coatBottom) {
-    const grad = ctx.createLinearGradient(0, -0.52 + bounce, 0, 0.42 + bounce)
-    grad.addColorStop(0, skin.coatTop)
-    grad.addColorStop(1, skin.coatBottom)
-    ctx.fillStyle = grad
-  } else {
-    ctx.fillStyle = skin.coat
-  }
+  ctx.fillStyle = coatPaint(ctx, skin)
   ctx.strokeStyle = skin.edge
   ctx.lineWidth = skin.line
   ctx.fill(body)
-  markings(ctx, skin, body, bounce)
+  markings(ctx, skin, body)
   ctx.shadowColor = 'transparent'
   if (pose) {
-    const rim = new Path2D()
-    rim.addPath(pose.rim, offset)
     ctx.lineCap = 'round'
-    ctx.stroke(rim)
+    ctx.stroke(pose.rim)
   } else ctx.stroke(body)
-  ctx.translate(0, bounce)
   ctx.fillStyle = skin.earFill ?? skin.pad
   if (skin.ears) ctx.fill(hat ? parts.folded : parts.ears)
   ctx.restore()

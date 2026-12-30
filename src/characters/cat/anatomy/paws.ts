@@ -1,6 +1,7 @@
-import type { CatSkin } from '../skins'
+import { catSkins, type CatSkin } from '../skins'
 import type { Point, KeyZone } from '../../../shared/types'
 import type { MascotSnapshot } from '../brain'
+import { fillLimb, limbCoat, tintPaw } from './coat'
 
 type Side = 'left' | 'right'
 
@@ -165,19 +166,27 @@ type PawScene = {
   showTicks: boolean
 }
 
+function padPath() {
+  const path = new Path2D()
+  path.ellipse(0, 0.032, 0.045, 0.038, 0, 0, Math.PI * 2)
+  for (const i of [-1, 0, 1]) {
+    const angle = i * 0.4
+    const x = i * 0.055
+    const y = -0.05 + Math.abs(i) * 0.022
+    path.moveTo(x + 0.021 * Math.cos(angle), y + 0.021 * Math.sin(angle))
+    path.ellipse(x, y, 0.021, 0.024, angle, 0, Math.PI * 2)
+  }
+  return path
+}
+
+let toePads: Path2D | undefined
+
 function pads(ctx: CanvasRenderingContext2D, x: number, y: number, angle: number, skin: CatSkin) {
   ctx.save()
   ctx.translate(x, y)
   ctx.rotate(angle)
   ctx.fillStyle = skin.pad
-  ctx.beginPath()
-  ctx.ellipse(0, 0.032, 0.045, 0.038, 0, 0, Math.PI * 2)
-  ctx.fill()
-  for (const i of [-1, 0, 1]) {
-    ctx.beginPath()
-    ctx.ellipse(i * 0.055, -0.05 + Math.abs(i) * 0.022, 0.021, 0.024, i * 0.4, 0, Math.PI * 2)
-    ctx.fill()
-  }
+  ctx.fill((toePads ??= padPath()))
   ctx.restore()
 }
 
@@ -189,6 +198,12 @@ export function drawCatPaws(ctx: CanvasRenderingContext2D, scene: PawScene) {
   ctx.save()
   ctx.transform(surface.a, surface.b, surface.c, surface.d, surface.e, surface.f)
   ctx.lineCap = ctx.lineJoin = 'round'
+  const coat = limbCoat(ctx, scene.skin, local, edge)
+  const sx = hat ? -0.481 : -0.341
+  const sy = hat ? -0.245 : -0.322
+  const { a, b, c, d, e, f } = local
+  const shoulderX = a * sx + c * sy + e
+  const shoulderY = b * sx + d * sy + f
   function draw(side: Side) {
     const left = side === 'left'
     const sign = left ? -1 : 1
@@ -197,19 +212,18 @@ export function drawCatPaws(ctx: CanvasRenderingContext2D, scene: PawScene) {
     const lift = limit(pose[side])
     const down = play[side].press > 0.18 || (resting && lift < 0.2 && !pose.hide)
     const rise = lift * 0.19 - pose.hide * 0.43
-    const shoulder = local.transformPoint(
-      left ? (hat ? { x: -0.481, y: -0.245 } : { x: -0.341, y: -0.322 }) : { x: 0.674, y: -0.036 },
-    )
     const palm = down
       ? targets[side]
       : { x: (left ? -0.555 : 0.456) + pose.sway * 0.06 + sign * lift * 0.05, y: edge - 0.145 - rise }
     const { x, y } = palm
     const fill = new Path2D()
+    let raised: Path2D | undefined
+    let pattern: Path2D | undefined
     if (down) {
       // 近侧手臂从耳根向外展开，远侧手臂从胸前斜伸，爪尖向同一方向落下。
       if (left) {
-        rim.moveTo(shoulder.x, shoulder.y)
-        rim.bezierCurveTo(shoulder.x - 0.12, shoulder.y + 0.13, x - 0.26, y - 0.22, x - 0.224, y - 0.075)
+        rim.moveTo(shoulderX, shoulderY)
+        rim.bezierCurveTo(shoulderX - 0.12, shoulderY + 0.13, x - 0.26, y - 0.22, x - 0.224, y - 0.075)
       } else {
         rim.moveTo(x - 0.071, edge - 0.089)
         rim.quadraticCurveTo(x - 0.226, edge + 0.021, x - 0.224, y - 0.075)
@@ -218,8 +232,12 @@ export function drawCatPaws(ctx: CanvasRenderingContext2D, scene: PawScene) {
       fill.addPath(rim)
       fill.lineTo(x + 0.15, edge - 0.092)
       if (left) {
-        const chest = local.transformPoint({ x: -0.319, y: 0.036 })
-        fill.lineTo(chest.x, chest.y)
+        fill.lineTo(e - 0.319 * a + 0.036 * c, f - 0.319 * b + 0.036 * d)
+        if (scene.skin === catSkins.calico) {
+          // 深色斑块跨过耳根时，让花纹裁切边伸入身体，避开底色边缘的二次抗锯齿。
+          pattern = new Path2D(fill)
+          pattern.lineTo(shoulderX + scene.skin.line, shoulderY)
+        }
       }
     } else {
       const base = edge - 0.018 + pose.hide * 0.16
@@ -237,23 +255,43 @@ export function drawCatPaws(ctx: CanvasRenderingContext2D, scene: PawScene) {
       fill.lineTo(x + 0.128, base)
       fill.closePath()
       if (left) {
+        raised = new Path2D(fill)
         const join = { x: x + 0.08, y: edge - 0.226 - rise }
-        rim.moveTo(shoulder.x, shoulder.y)
-        rim.quadraticCurveTo(shoulder.x - 0.086, shoulder.y + 0.121, join.x, join.y)
-        const chest = local.transformPoint({ x: -0.319, y: 0.04 })
+        rim.moveTo(shoulderX, shoulderY)
+        rim.quadraticCurveTo(shoulderX - 0.086, shoulderY + 0.121, join.x, join.y)
+        const chestX = e - 0.319 * a + 0.04 * c
         fill.moveTo(x + 0.015, edge - 0.11 - rise)
         fill.lineTo(join.x, join.y)
-        fill.quadraticCurveTo(shoulder.x - 0.086, shoulder.y + 0.121, shoulder.x, shoulder.y)
-        fill.lineTo(chest.x, chest.y)
-        fill.lineTo(chest.x, base)
+        fill.quadraticCurveTo(shoulderX - 0.086, shoulderY + 0.121, shoulderX, shoulderY)
+        if (scene.skin === catSkins.calico) {
+          pattern = new Path2D(fill)
+          pattern.lineTo(shoulderX + scene.skin.line, shoulderY)
+          pattern.lineTo(chestX, base)
+          pattern.lineTo(x + 0.012, base)
+        }
+        fill.lineTo(chestX, f - 0.319 * b + 0.04 * d)
+        fill.lineTo(chestX, base)
         fill.lineTo(x + 0.012, base)
       }
     }
     fill.closePath()
-    if (scene.skin.alpha !== undefined) ctx.globalAlpha *= scene.skin.alpha
-    ctx.fillStyle = scene.skin.paw
-    ctx.fill(fill)
-    ctx.globalAlpha = 1
+    if (down || left) {
+      fillLimb(ctx, fill, coat, left ? pattern : null)
+      if (down && scene.skin.paw !== scene.skin.coat) {
+        tintPaw(ctx, fill, scene.skin, 0, edge - 0.09, 0, edge + 0.018)
+      }
+    }
+    if (!down) {
+      ctx.fillStyle = scene.skin.paw
+      if (scene.skin.alpha === undefined) ctx.fill(raised ?? fill)
+      else {
+        ctx.save()
+        if (raised) ctx.globalCompositeOperation = 'source-atop'
+        else ctx.globalAlpha *= scene.skin.alpha
+        ctx.fill(raised ?? fill)
+        ctx.restore()
+      }
+    }
     ctx.strokeStyle = scene.skin.edge
     ctx.lineWidth = scene.skin.line
     ctx.stroke(rim)

@@ -366,70 +366,137 @@ export const catSkins = {
   },
 } satisfies Record<string, CatSkin>
 
-export function markings(ctx: CanvasRenderingContext2D, skin: CatSkin, body: Path2D, bounce: number) {
-  ctx.save()
-  ctx.clip(body)
-  ctx.translate(0, bounce)
+// 跨过肩根的花纹以身体坐标保存。按皮肤惰性构造，双臂和头部复用矢量路径。
+type Patch = { path: Path2D; paint: string | CanvasGradient; faceOnly?: boolean }
+const patches = new WeakMap<CatSkin, Patch[]>()
+
+function coatPatches(ctx: CanvasRenderingContext2D, skin: CatSkin) {
+  const cached = patches.get(skin)
+  if (cached) return cached
+  const layers: Patch[] = []
+  function layer(paint: Patch['paint'], faceOnly = false) {
+    const path = new Path2D()
+    layers.push({ path, paint, faceOnly })
+    return path
+  }
+  function spot(path: Path2D, x: number, y: number, rx: number, ry: number, angle = 0) {
+    path.moveTo(x + rx * Math.cos(angle), y + rx * Math.sin(angle))
+    path.ellipse(x, y, rx, ry, angle, 0, Math.PI * 2)
+  }
 
   if (skin === catSkins.peach) {
-    // 桃桃温润桃尖微红晕染与双颊粉雾，小尺寸下也能一眼区分经典白猫
     const crown = ctx.createRadialGradient(0.06, -0.44, 0.04, 0.06, -0.34, 0.56)
     crown.addColorStop(0, 'rgba(255, 166, 148, 0.34)')
     crown.addColorStop(0.55, 'rgba(255, 198, 186, 0.14)')
     crown.addColorStop(1, 'rgba(255, 224, 214, 0)')
-    ctx.fillStyle = crown
-    ctx.fillRect(-0.8, -0.68, 1.6, 1.2)
-    for (const [cx, cy, rx, ry] of [
-      [-0.36, 0.08, 0.18, 0.12],
-      [0.42, 0.05, 0.18, 0.12],
-    ] as const) {
-      const cheek = ctx.createRadialGradient(cx, cy, 0.01, cx, cy, rx)
+    layer(crown).rect(-0.8, -0.68, 1.6, 1.2)
+    for (const [x, y] of [
+      [-0.36, 0.08],
+      [0.42, 0.05],
+    ]) {
+      const cheek = ctx.createRadialGradient(x, y, 0.01, x, y, 0.18)
       cheek.addColorStop(0, 'rgba(255, 146, 166, 0.38)')
       cheek.addColorStop(1, 'rgba(255, 146, 166, 0)')
-      ctx.fillStyle = cheek
-      ctx.beginPath()
-      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2)
-      ctx.fill()
+      spot(layer(cheek), x, y, 0.18, 0.12)
     }
   } else if (skin === catSkins.ginger) {
-    // 经典橘虎斑额头 M 纹与脸颊侧纹
-    ctx.fillStyle = '#dc6b1e'
-    for (const [x, y, rx, ry, rot] of [
-      [-0.08, -0.37, 0.042, 0.14, -0.22],
-      [0.05, -0.39, 0.044, 0.18, 0.02],
-      [0.18, -0.36, 0.042, 0.14, 0.24],
-      [-0.5, 0.02, 0.14, 0.036, 0.18],
-      [-0.52, 0.12, 0.12, 0.032, 0.12],
-      [0.57, -0.02, 0.15, 0.036, -0.14],
-      [0.58, 0.09, 0.13, 0.032, -0.1],
-    ] as const) {
-      ctx.beginPath()
-      ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2)
-      ctx.fill()
-    }
-    // 奶白小嘴兜
-    ctx.fillStyle = '#fff5e0'
-    ctx.beginPath()
-    ctx.ellipse(0.02, 0.14, 0.24, 0.13, 0.06, 0, Math.PI * 2)
-    ctx.fill()
+    const stripes = layer('#dc6b1e')
+    spot(stripes, -0.08, -0.37, 0.042, 0.14, -0.22)
+    spot(stripes, 0.05, -0.39, 0.044, 0.18, 0.02)
+    spot(stripes, 0.18, -0.36, 0.042, 0.14, 0.24)
+    spot(stripes, -0.5, 0.02, 0.14, 0.036, 0.18)
+    spot(stripes, -0.52, 0.12, 0.12, 0.032, 0.12)
+    spot(stripes, 0.57, -0.02, 0.15, 0.036, -0.14)
+    spot(stripes, 0.58, 0.09, 0.13, 0.032, -0.1)
+    spot(layer('#fff5e0', true), 0.02, 0.14, 0.24, 0.13, 0.06)
   } else if (skin === catSkins.calico) {
-    // 三花大斑块：左深棕黑、右暖橘、额侧小点
-    ctx.fillStyle = '#3b302e'
-    ctx.beginPath()
-    ctx.ellipse(-0.34, -0.33, 0.36, 0.27, -0.32, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#f0913c'
-    ctx.beginPath()
-    ctx.ellipse(0.45, -0.25, 0.34, 0.28, 0.36, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#d47128'
-    ctx.beginPath()
-    ctx.ellipse(0.58, 0.13, 0.14, 0.1, -0.2, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.fillStyle = '#4e3f3a'
-    ctx.beginPath()
-    ctx.ellipse(-0.56, 0.18, 0.12, 0.09, 0.2, 0, Math.PI * 2)
-    ctx.fill()
+    spot(layer('#3b302e'), -0.34, -0.33, 0.36, 0.27, -0.32)
+    spot(layer('#f0913c'), 0.45, -0.25, 0.34, 0.28, 0.36)
+    spot(layer('#d47128'), 0.58, 0.13, 0.14, 0.1, -0.2)
+    spot(layer('#4e3f3a'), -0.56, 0.18, 0.12, 0.09, 0.2)
+  } else if (skin === catSkins.blue) {
+    const gloss = ctx.createRadialGradient(-0.1, -0.28, 0.04, 0, -0.1, 0.62)
+    gloss.addColorStop(0, 'rgba(255,255,255,0.28)')
+    gloss.addColorStop(1, 'rgba(255,255,255,0)')
+    layer(gloss).rect(-0.8, -0.65, 1.6, 1.2)
+  } else if (skin === catSkins.pixel) {
+    const dark = layer('#49b59b', true)
+    const pale = layer('#79d6be', true)
+    for (const [x, y] of [
+      [-0.38, -0.42],
+      [-0.22, -0.42],
+      [-0.14, -0.34],
+      [0.34, -0.35],
+      [0.5, -0.35],
+    ]) {
+      dark.rect(x, y, 0.082, 0.082)
+    }
+    pale.rect(-0.3, -0.34, 0.082, 0.082)
+    pale.rect(0.42, -0.27, 0.082, 0.082)
+    const cheeks = layer('#8be0c9')
+    cheeks.rect(-0.5, 0.08, 0.082, 0.082)
+    cheeks.rect(0.54, 0.05, 0.082, 0.082)
+  } else if (skin === catSkins.strawberry) {
+    const cream = layer('#ff6e9c', true)
+    cream.moveTo(-0.62, -0.26)
+    cream.quadraticCurveTo(-0.4, -0.15, -0.24, -0.27)
+    cream.quadraticCurveTo(-0.06, -0.12, 0.1, -0.26)
+    cream.quadraticCurveTo(0.3, -0.12, 0.48, -0.24)
+    cream.quadraticCurveTo(0.62, -0.14, 0.72, -0.22)
+    cream.lineTo(0.72, -0.62)
+    cream.lineTo(-0.62, -0.62)
+    cream.closePath()
+    const seeds = layer('#ffe994')
+    for (const [x, y] of [
+      [-0.28, 0.16],
+      [0.34, 0.14],
+      [-0.44, -0.04],
+      [0.48, -0.06],
+      [0.02, -0.32],
+      [-0.18, -0.34],
+      [0.24, -0.32],
+    ]) {
+      spot(seeds, x, y, 0.02, 0.032, 0.15)
+    }
+  } else if (skin === catSkins.galaxy) {
+    const nebula = ctx.createLinearGradient(-0.5, -0.4, 0.55, 0.18)
+    nebula.addColorStop(0, 'rgba(130, 110, 255, 0.45)')
+    nebula.addColorStop(0.5, 'rgba(255, 130, 215, 0.32)')
+    nebula.addColorStop(1, 'rgba(92, 224, 255, 0.28)')
+    spot(layer(nebula), 0.05, -0.16, 0.65, 0.24, 0.22)
+    const stars = layer('#fff9d6')
+    for (const [x, y, r] of [
+      [-0.36, -0.26, 0.036],
+      [0.34, -0.28, 0.04],
+      [-0.14, -0.35, 0.026],
+      [0.52, -0.08, 0.028],
+      [-0.48, 0.06, 0.024],
+      [0.14, -0.22, 0.02],
+    ]) {
+      stars.moveTo(x, y - r)
+      stars.quadraticCurveTo(x, y, x + r, y)
+      stars.quadraticCurveTo(x, y, x, y + r)
+      stars.quadraticCurveTo(x, y, x - r, y)
+      stars.quadraticCurveTo(x, y, x, y - r)
+    }
+  }
+  patches.set(skin, layers)
+  return layers
+}
+
+export function markings(ctx: CanvasRenderingContext2D, skin: CatSkin, body: Path2D, torso?: DOMMatrix) {
+  if (skin === catSkins.classic || skin === catSkins.black) return
+  const layers = coatPatches(ctx, skin)
+  if (torso && !layers.length) return
+  ctx.save()
+  ctx.clip(body)
+  if (torso) ctx.transform(torso.a, torso.b, torso.c, torso.d, torso.e, torso.f)
+  if (layers.length) {
+    for (const { paint, path, faceOnly } of layers) {
+      if (torso && faceOnly) continue
+      ctx.fillStyle = paint
+      ctx.fill(path)
+    }
   } else if (skin === catSkins.cow) {
     // 奶牛猫经典中分刘海斑
     ctx.fillStyle = '#2d2b35'
@@ -441,13 +508,6 @@ export function markings(ctx: CanvasRenderingContext2D, skin: CatSkin, body: Pat
     ctx.beginPath()
     ctx.ellipse(-0.02, -0.02, 0.04, 0.028, 0.08, 0, Math.PI * 2)
     ctx.fill()
-  } else if (skin === catSkins.blue) {
-    // 英短胸口柔白微光 & 腮帮立体阴影
-    const gloss = ctx.createRadialGradient(-0.1, -0.28, 0.04, 0, -0.1, 0.62)
-    gloss.addColorStop(0, 'rgba(255,255,255,0.28)')
-    gloss.addColorStop(1, 'rgba(255,255,255,0)')
-    ctx.fillStyle = gloss
-    ctx.fillRect(-0.8, -0.65, 1.6, 1.2)
   } else if (skin === catSkins.siamese) {
     // 暹罗经典重点色晕染（脸中 + 双耳尖）
     const mask = ctx.createRadialGradient(0.03, -0.02, 0.08, 0.03, -0.02, 0.36)
@@ -527,23 +587,6 @@ export function markings(ctx: CanvasRenderingContext2D, skin: CatSkin, body: Pat
       ctx.fill()
     }
     ctx.restore()
-  } else if (skin === catSkins.pixel) {
-    // 8-Bit 复古像素格纹
-    const blocks: readonly [number, number, string][] = [
-      [-0.38, -0.42, '#49b59b'],
-      [-0.3, -0.34, '#79d6be'],
-      [-0.22, -0.42, '#49b59b'],
-      [-0.14, -0.34, '#49b59b'],
-      [0.34, -0.35, '#49b59b'],
-      [0.42, -0.27, '#79d6be'],
-      [0.5, -0.35, '#49b59b'],
-      [-0.5, 0.08, '#8be0c9'],
-      [0.54, 0.05, '#8be0c9'],
-    ]
-    for (const [x, y, color] of blocks) {
-      ctx.fillStyle = color
-      ctx.fillRect(x, y, 0.082, 0.082)
-    }
   } else if (skin === catSkins.cyber) {
     // 赛博荧光电路纹
     ctx.strokeStyle = '#38f2ff'
@@ -598,33 +641,6 @@ export function markings(ctx: CanvasRenderingContext2D, skin: CatSkin, body: Pat
     ctx.lineTo(-0.5, -0.58)
     ctx.closePath()
     ctx.fill()
-  } else if (skin === catSkins.strawberry) {
-    // 草莓粉白奶油滴落 + 可爱草莓籽
-    ctx.fillStyle = '#ff6e9c'
-    ctx.beginPath()
-    ctx.moveTo(-0.62, -0.26)
-    ctx.quadraticCurveTo(-0.4, -0.15, -0.24, -0.27)
-    ctx.quadraticCurveTo(-0.06, -0.12, 0.1, -0.26)
-    ctx.quadraticCurveTo(0.3, -0.12, 0.48, -0.24)
-    ctx.quadraticCurveTo(0.62, -0.14, 0.72, -0.22)
-    ctx.lineTo(0.72, -0.62)
-    ctx.lineTo(-0.62, -0.62)
-    ctx.closePath()
-    ctx.fill()
-    ctx.fillStyle = '#ffe994'
-    for (const [x, y] of [
-      [-0.28, 0.16],
-      [0.34, 0.14],
-      [-0.44, -0.04],
-      [0.48, -0.06],
-      [0.02, -0.32],
-      [-0.18, -0.34],
-      [0.24, -0.32],
-    ]) {
-      ctx.beginPath()
-      ctx.ellipse(x, y, 0.02, 0.032, 0.15, 0, Math.PI * 2)
-      ctx.fill()
-    }
   } else if (skin === catSkins.imp) {
     // 暗红魅影额头小桃心纹与柔和暗紫高光
     ctx.fillStyle = '#d93860'
@@ -633,34 +649,6 @@ export function markings(ctx: CanvasRenderingContext2D, skin: CatSkin, body: Pat
     ctx.bezierCurveTo(-0.05, -0.32, -0.08, -0.24, 0.03, -0.16)
     ctx.bezierCurveTo(0.14, -0.24, 0.11, -0.32, 0.03, -0.24)
     ctx.fill()
-  } else if (skin === catSkins.galaxy) {
-    // 星云斜光带与闪烁星点
-    const nebula = ctx.createLinearGradient(-0.5, -0.4, 0.55, 0.18)
-    nebula.addColorStop(0, 'rgba(130, 110, 255, 0.45)')
-    nebula.addColorStop(0.5, 'rgba(255, 130, 215, 0.32)')
-    nebula.addColorStop(1, 'rgba(92, 224, 255, 0.28)')
-    ctx.fillStyle = nebula
-    ctx.beginPath()
-    ctx.ellipse(0.05, -0.16, 0.65, 0.24, 0.22, 0, Math.PI * 2)
-    ctx.fill()
-    const stars: readonly [number, number, number][] = [
-      [-0.36, -0.26, 0.036],
-      [0.34, -0.28, 0.04],
-      [-0.14, -0.35, 0.026],
-      [0.52, -0.08, 0.028],
-      [-0.48, 0.06, 0.024],
-      [0.14, -0.22, 0.02],
-    ]
-    ctx.fillStyle = '#fff9d6'
-    for (const [x, y, r] of stars) {
-      ctx.beginPath()
-      ctx.moveTo(x, y - r)
-      ctx.quadraticCurveTo(x, y, x + r, y)
-      ctx.quadraticCurveTo(x, y, x, y + r)
-      ctx.quadraticCurveTo(x, y, x - r, y)
-      ctx.quadraticCurveTo(x, y, x, y - r)
-      ctx.fill()
-    }
   } else if (skin === catSkins.ghost) {
     // 冰蓝幽灵通透顶部高光
     const sheen = ctx.createLinearGradient(0, -0.48, 0, 0.05)

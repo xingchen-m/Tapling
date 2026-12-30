@@ -467,6 +467,7 @@ export function renderMascotScene(
       scale,
       front,
       skin,
+      shoulders.translate(0, bounceY),
       cape || scarf ? drawCollar : undefined,
       !!station && !pastime,
     )
@@ -510,7 +511,7 @@ export function renderMascotScene(
       const local = (inversePosture ??= posture.inverse()).transformPoint(point)
       if (hat && Math.abs(local.x - hat.x) < hat.radius * 0.76 && local.y > -0.92 && local.y < -0.36)
         return { zone: 'head', part: 'hat', nx, ny }
-      if (ctx.isPointInPath(body, local.x, local.y)) {
+      if (ctx.isPointInPath(body, local.x, local.y - bounceY)) {
         if (local.y >= 0.21) return { zone: 'body', nx, ny }
         const part =
           local.y < -0.29 && Math.abs(local.x) > 0.17
