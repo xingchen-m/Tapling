@@ -518,6 +518,11 @@ export class MascotBrain {
   }
 
   update(dt: number): MascotSnapshot {
+    this.advance(dt)
+    return this.snapshot()
+  }
+
+  advance(dt: number) {
     const s = this.state
     const { mouse } = s
     if (!this.disposed) {
@@ -551,7 +556,30 @@ export class MascotBrain {
         this.nextZzz = this.time + 2
       }
     }
+  }
 
+  get active() {
+    const { gesture, cat, pastime, activity, mouse, comboHeat } = this.state
+    return (
+      this.play.active ||
+      !!gesture ||
+      cat.hide > 0 ||
+      cat.left > 0 ||
+      cat.right > 0 ||
+      !!pastime ||
+      !!activity ||
+      mouse.active ||
+      comboHeat > 0.2
+    )
+  }
+
+  get idleSeconds() {
+    return this.state.idleSeconds
+  }
+
+  snapshot(): MascotSnapshot {
+    const s = this.state
+    const { mouse } = s
     // 渲染器可保留上一帧做拖影，后续输入不能改写已经交付的快照。
     return {
       ...s,
@@ -602,19 +630,4 @@ export function tapMascot(
   if (hit.zone === 'head') brain.pet(0.95)
   else if (hit.zone === 'play') brain.tapPlay(hit.nx)
   else if (hit.zone === 'body') brain.poke(hit.nx, hit.ny)
-}
-
-export function isActive(snap: MascotSnapshot) {
-  const { play, gesture, cat, pastime, activity, mouse, comboHeat } = snap
-  return (
-    play.active ||
-    !!gesture ||
-    cat.hide > 0 ||
-    cat.left > 0 ||
-    cat.right > 0 ||
-    !!pastime ||
-    !!activity ||
-    mouse.active ||
-    comboHeat > 0.2
-  )
 }

@@ -498,9 +498,8 @@ export function settingsPanel(
         search.placeholder = t('搜索套装或编号', 'Search name or #')
         search.ariaLabel = search.placeholder
 
-        const favorites = getFavorites()
-        const recent = getRecent()
-        const library = { favorites, recent, custom }
+        const recent = getRecent(custom)
+        const library = { favorites: getFavorites(custom), recent, custom }
         const themeCategories = [...new Set(actor.presets.map((k) => k.category))]
         const isThemeActive = Boolean(category && !SPECIAL_VIEWS.has(category))
 
@@ -614,12 +613,21 @@ export function settingsPanel(
         syncFilterUI()
 
         const grid = element(content, 'div', 'grid')
+        // 仅在这次面板渲染内复用，穿搭或存储变化时自动失效。
+        const tiles = new Map<string, HTMLElement>()
         function results() {
           grid.replaceChildren()
           const items = searchPresets(actor.presets, query, category, library)
           items.forEach((item, idx) => {
+            const existing = tiles.get(item.id)
+            // 离屏后队列会跳过未绘制的画布，重新进入结果时按新位置调度。
+            if (existing && !existing.querySelector('canvas.pending')) {
+              grid.append(existing)
+              return
+            }
             const label = t(item.name, item.english)
             const tile = element(grid, 'div', 'kit-tile')
+            tiles.set(item.id, tile)
             const button = card(
               tile,
               label,
@@ -633,19 +641,23 @@ export function settingsPanel(
               const badge = element(button, 'span', 'rank', '#' + item.rank)
               if (item.rank <= 3) badge.classList.add('top-' + item.rank)
             }
-            const liked = favorites.includes(item.id)
-            const heart = action(
-              tile,
-              (liked ? t('取消收藏', 'Unfavorite ') : t('收藏', 'Favorite ')) + label,
-              () => {
-                toggleFavorite(item.id)
-                render()
-              },
-              'favorite',
-            )
+            const heart = action(tile, '', () => {
+              toggleFavorite(item.id)
+              library.favorites = getFavorites(custom)
+              const tab = viewButtons.get('favorites')!
+              tab.querySelector('.tab-count')?.remove()
+              if (library.favorites.length) element(tab, 'em', 'tab-count', String(library.favorites.length))
+              syncHeart()
+              if (category === 'favorites') results()
+            }, 'favorite')
+            function syncHeart() {
+              const liked = library.favorites.includes(item.id)
+              heart.ariaLabel = (liked ? t('取消收藏', 'Unfavorite ') : t('收藏', 'Favorite ')) + label
+              heart.setAttribute('aria-pressed', String(liked))
+              heart.title = heart.ariaLabel
+            }
             heart.innerHTML = icon('heart')
-            heart.setAttribute('aria-pressed', String(liked))
-            heart.title = heart.ariaLabel!
+            syncHeart()
             if (!item.rank) {
               const edit = action(tile, t('管理', 'Manage ') + label, () => manage(item), 'manage')
               edit.textContent = '•••'

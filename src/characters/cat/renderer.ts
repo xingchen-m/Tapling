@@ -281,7 +281,8 @@ export function renderMascotScene(
   ctx.rotate(pose.tilt)
   ctx.scale(1 + squash - breath * 0.5, 1 - squash * 0.75 + breath)
   const posture = ctx.getTransform()
-  const shoulders = desk.inverse().multiply(posture)
+  const inverseDesk = desk.inverse()
+  const shoulders = inverseDesk.multiply(posture)
 
   if (cape) cape.draw(ctx, cape, 'back')
   if (hat) hat.draw(ctx, hat, 'back')
@@ -368,9 +369,10 @@ export function renderMascotScene(
 
   // 命中检测沿用最后一次绘制的形状与变换。镜像、呼吸、桌沿倾斜或屏幕缩放
   // 都不需要再维护一套近似区域。坐标在局部空间检测，排除阴影、粒子。
+  let inversePosture: DOMMatrix | undefined
   const hitTest = (x: number, y: number): MascotHit => {
     const point = viewport.transformPoint({ x, y })
-    const { x: nx, y: ny } = desk.inverse().transformPoint(point)
+    const { x: nx, y: ny } = inverseDesk.transformPoint(point)
     ctx.save()
     ctx.resetTransform()
     try {
@@ -385,7 +387,7 @@ export function renderMascotScene(
           return { zone: !objects ? 'play' : 'body', nx, ny }
       }
       if (cutoff !== undefined && ny > cutoff) return { zone: 'none', nx, ny }
-      const local = posture.inverse().transformPoint(point)
+      const local = (inversePosture ??= posture.inverse()).transformPoint(point)
       if (ctx.isPointInPath(body, local.x, local.y)) return { zone: local.y < 0.21 ? 'head' : 'body', nx, ny }
       return { zone: 'none', nx, ny }
     } finally {

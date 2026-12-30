@@ -101,13 +101,17 @@ export class CatPaws {
     return { leftHeld, rightHeld }
   }
 
+  get active() {
+    return Math.min(this.left.age, this.right.age) < 0.36
+  }
+
   frame(mouse: MascotSnapshot['mouse']) {
     return {
       ...this.aim,
       left: this.left.age,
       right: this.right.age,
       ...this.held(mouse),
-      active: Math.min(this.left.age, this.right.age) < 0.36,
+      active: this.active,
     }
   }
 }

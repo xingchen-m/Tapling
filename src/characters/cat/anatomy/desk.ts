@@ -25,6 +25,10 @@ export const deskTargets = {
   right: { x: 0.32, y: CAT_DESK_Y + 0.16 },
 }
 
+// 普通桌面共享固定轮廓，鼓面随按压变化，必须逐帧变换。
+let tableShape: Path2D | undefined
+let surfaceTransform: DOMMatrix | undefined
+
 export function drawPlaySurface(
   ctx: CanvasRenderingContext2D,
   play: PlayPose,
@@ -38,8 +42,10 @@ export function drawPlaySurface(
   ctx.translate(0, top)
   const local = paintSurface(ctx, kind, play, dark)
   ctx.restore()
+  if (kind !== 'bongo' && tableShape) return tableShape
   const shape = new Path2D()
-  shape.addPath(local, matrix.translate(0, top))
+  shape.addPath(local, (surfaceTransform ??= matrix.translate(0, top)))
+  if (kind !== 'bongo') tableShape = shape
   return shape
 }
 

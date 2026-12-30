@@ -89,14 +89,14 @@ function mount() {
     canvas.style.cursor = dragging ? 'grabbing' : next ? (preview ? 'pointer' : 'grab') : 'default'
   }
 
-  function frameInterval(snap: ReturnType<typeof brain.update>) {
+  function frameInterval() {
     if (motion.matches) return 1000 / 8
     // 睡眠气泡随呼吸更新，避免单个粒子让整个工位切到 60 帧。
     const active =
       dragging ||
       !!pressed ||
-      actor.isActive(snap) ||
-      (snap.idleSeconds < 90 && loadout?.effects !== 'off' && vfx.hasActive())
+      brain.active ||
+      (brain.idleSeconds < 90 && loadout?.effects !== 'off' && vfx.hasActive())
     return 1000 / (active ? 60 : 30)
   }
 
@@ -136,10 +136,10 @@ function mount() {
     if (!pressed && hovered && (hovered.screenX !== window.screenX || hovered.screenY !== window.screenY)) {
       onPointerLeave()
     }
-    // 工位状态已按注入的时钟推进，绘制时复用同一份快照，避免短按被提前结算。
-    const snap = brain.update(0)
-    if (clock.due(now, frameInterval(snap))) {
-      draw(now, snap)
+    // 每次刷新都推进输入和动作，仅在需要绘制时复制快照，避免重复推进时钟。
+    brain.advance(0)
+    if (clock.due(now, frameInterval())) {
+      draw(now, brain.snapshot())
     }
     raf = requestAnimationFrame(tick)
   }

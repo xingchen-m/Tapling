@@ -106,6 +106,28 @@ describe('MascotBrain', () => {
     expect(brain.update(5)).toMatchObject({ cps: 0, wpm: 0, expression: 'normal' })
   })
 
+  it('wakes on a short key press after skipped draws and snapshots without advancing time', () => {
+    let now = 0
+    const brain = new MascotBrain({ now: () => now, autonomous: false })
+    for (let i = 1; i <= 3; i++) {
+      now = i / 120
+      brain.advance(0)
+      expect(brain.active).toBe(false)
+    }
+    brain.onInput({ type: 'keyDown', zone: 'leftBot' })
+    brain.onInput({ type: 'keyUp', zone: 'leftBot' })
+    now += 1 / 120
+    brain.advance(0)
+    expect(brain.active).toBe(true)
+    expect(brain.idleSeconds).toBeCloseTo(1 / 120)
+    now += 0.5
+    const frame = brain.snapshot()
+    expect(frame.idleSeconds).toBe(brain.idleSeconds)
+    expect(playPose(frame, false).left.press).toBe(1)
+    brain.advance(0)
+    expect(playPose(brain.snapshot(), false).left.press).toBe(0)
+  })
+
   it('preserves a short keystroke between frames without counting elapsed time twice', () => {
     let now = 10
     const brain = new MascotBrain({ now: () => now })

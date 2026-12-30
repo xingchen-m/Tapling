@@ -1,6 +1,6 @@
 import { presets, defaultLook, slots } from './presets'
 import { catSkins } from './skins'
-import { MascotBrain, tapMascot, isActive } from './brain'
+import { MascotBrain, tapMascot } from './brain'
 import { renderMascotScene } from './renderer'
 import { MascotVfx } from './effects'
 import { interactionDefaults } from './options'
@@ -65,7 +65,6 @@ export const cat: CharacterDefinition = {
   Effects: MascotVfx,
   render: renderMascotScene,
   tap: tapMascot,
-  isActive,
   styleMix(look) {
     if (look.hat === 'astro' || look.hat === 'box') look.face = 'none'
     if (look.cape === 'jetpack' && look.hat !== 'astro') look.cape = 'none'

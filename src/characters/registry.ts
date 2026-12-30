@@ -1,5 +1,5 @@
 import { cat } from './cat/definition'
-import type { MascotBrain, isActive } from './cat/brain'
+import type { MascotBrain } from './cat/brain'
 import type { renderMascotScene } from './cat/renderer'
 import type { MascotVfx } from './cat/effects'
 import type { MascotHit } from '../engine/geometry'
@@ -13,6 +13,10 @@ export type CharacterBrain = Pick<
   | 'configure'
   | 'preview'
   | 'update'
+  | 'advance'
+  | 'active'
+  | 'idleSeconds'
+  | 'snapshot'
   | 'pet'
   | 'poke'
   | 'tapPlay'
@@ -46,7 +50,6 @@ export interface CharacterDefinition {
   Effects: typeof MascotVfx
   render: typeof renderMascotScene
   tap: (brain: CharacterBrain, hit: MascotHit) => void
-  isActive: typeof isActive
   styleMix?: (look: Look) => void
   migrate?: (storage: Storage) => void
 }
