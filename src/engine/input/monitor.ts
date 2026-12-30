@@ -1,26 +1,38 @@
+import { capIndex } from './keys'
+import { readControls, controlsKey } from '../../storage/controls'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import type { MascotInputEvent } from '../../shared/types'
 
-type Command = 'enable' | 'resume' | 'disable' | 'revoke'
+type Command = 'pause' | 'enable' | 'resume' | 'disable' | 'revoke'
 type Result = 'enabled' | 'disabled' | 'denied' | 'failed'
-type Message = MascotInputEvent | { permission: 'granted' | 'denied' | 'stopped' }
+type Message = (MascotInputEvent & { gameKey?: string }) | { permission: 'granted' | 'denied' | 'stopped' }
 
 // 只在桌宠窗口启动辅助进程。设置窗口可以随时关闭，只有明确开启才允许弹出系统授权。
 export function monitor(input: (event: MascotInputEvent) => void) {
   let generation = 0
+  let paused = false
+  let options = readControls()
   let queue = Promise.resolve()
+  function release() {
+    input({ type: 'keyUp' })
+    input({ type: 'mod', active: false })
+    for (const button of ['left', 'right', 'middle'] as const) input({ type: 'mouseUp', button })
+  }
   function listen(command: Command) {
+    if (paused && (command === 'enable' || command === 'resume')) {
+      localStorage.setItem('inputStatus', 'paused')
+      return
+    }
     const version = ++generation
-    const enabled = command === 'enable' || command === 'resume'
+    const suspended = (command === 'enable' || command === 'resume') && !options.keyboard && !options.mouse
+    const enabled = !suspended && (command === 'enable' || command === 'resume')
     localStorage.setItem('inputStatus', enabled ? 'pending' : 'stopping')
-    if (!enabled) localStorage.setItem('input', '0')
+    if (!enabled && !suspended && command !== 'pause') localStorage.setItem('input', '0')
     function finish(status: Result) {
       if (version !== generation) return
       if (status !== 'enabled') {
         generation++
-        input({ type: 'keyUp' })
-        input({ type: 'mod', active: false })
-        for (const button of ['left', 'right', 'middle'] as const) input({ type: 'mouseUp', button })
+        release()
       }
       localStorage.setItem('input', status === 'enabled' ? '1' : '0')
       localStorage.setItem('inputStatus', status)
@@ -40,13 +52,47 @@ export function monitor(input: (event: MascotInputEvent) => void) {
             return finish('failed')
         }
       }
-      if (connected) input(event)
+      if (!connected) return
+      if (event.type === 'keyDown' || event.type === 'keyUp') {
+        // 试玩的键位索引不能从全局通道透传。只接收双方约定的九个游戏键。
+        const gameKey = event.gameKey
+        delete event.gameKey
+        delete event.capX
+        if (
+          options.keyboard &&
+          options.game &&
+          gameKey &&
+          /^(Key[WASD]|Arrow(Left|Right|Up|Down)|Space)$/.test(gameKey)
+        )
+          event.capX = capIndex(gameKey)
+      }
+      input(event)
     }
     // 原生调用只等待进程启动，不等待用户授权。串行执行避免旧的启动覆盖新的关闭。
     queue = queue.then(async () => {
       if (version !== generation) return
       try {
-        await invoke('monitor', { enabled, request: command === 'enable', events })
+        await invoke('monitor', {
+          enabled,
+          request: command === 'enable',
+          events,
+          keyboard: options.keyboard,
+          mouse: options.mouse,
+          scroll: options.mouse && options.scroll,
+          game: options.game && options.keyboard,
+          movement: options.mouse && options.movement,
+        })
+        if (suspended) {
+          if (version === generation) {
+            localStorage.setItem('input', '1')
+            localStorage.setItem('inputStatus', 'inactive')
+          }
+          return
+        }
+        if (command === 'pause') {
+          if (version === generation) localStorage.setItem('inputStatus', 'paused')
+          return
+        }
         if (!enabled) finish(command === 'revoke' ? 'denied' : 'disabled')
       } catch {
         finish('failed')
@@ -55,6 +101,22 @@ export function monitor(input: (event: MascotInputEvent) => void) {
   }
 
   function onChange(event: StorageEvent) {
+    if (event.key === controlsKey || event.key === null) {
+      const previous = options
+      options = readControls()
+      if (
+        options.keyboard !== previous.keyboard ||
+        options.mouse !== previous.mouse ||
+        (options.mouse && options.scroll) !== (previous.mouse && previous.scroll) ||
+        (options.game && options.keyboard) !== (previous.game && previous.keyboard) ||
+        (options.mouse && options.movement) !== (previous.mouse && previous.movement)
+      ) {
+        if (['enabled', 'inactive', 'pending'].includes(localStorage.getItem('inputStatus') ?? '')) {
+          release()
+          listen('resume')
+        }
+      }
+    }
     if (event.key !== 'inputStatus') return
     const command = event.newValue
     if (command === 'enable' || command === 'resume' || command === 'disable' || command === 'revoke')
@@ -66,8 +128,18 @@ export function monitor(input: (event: MascotInputEvent) => void) {
     listen('disable')
   else if (localStorage.getItem('input') === '1') listen('resume')
   else localStorage.setItem('inputStatus', 'disabled')
-  return () => {
-    generation++
-    window.removeEventListener('storage', onChange)
+  return {
+    dispose() {
+      generation++
+      window.removeEventListener('storage', onChange)
+    },
+    pause(value: boolean) {
+      if (value === paused) return
+      paused = value
+      if (value && ['enabled', 'pending'].includes(localStorage.getItem('inputStatus') ?? '')) listen('pause')
+      else if (!value && localStorage.getItem('input') === '1') listen('resume')
+      else if (!value && localStorage.getItem('inputStatus') === 'paused')
+        localStorage.setItem('inputStatus', 'disabled')
+    },
   }
 }

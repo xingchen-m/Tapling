@@ -127,6 +127,11 @@ async fn monitor(
     state: tauri::State<'_, Monitor>,
     enabled: bool,
     request: bool,
+    game: bool,
+    keyboard: bool,
+    mouse: bool,
+    scroll: bool,
+    movement: bool,
     events: Channel<Value>,
 ) -> Result<(), String> {
     if window.label() != "main" {
@@ -144,6 +149,21 @@ async fn monitor(
     let mut command = helper().map_err(|e| e.to_string())?;
     if cfg!(target_os = "macos") && request {
         command.arg("--listen-request");
+    }
+    if !keyboard {
+        command.arg("--no-keys");
+    }
+    if !mouse {
+        command.arg("--no-mouse");
+    }
+    if !scroll {
+        command.arg("--no-scroll");
+    }
+    if game {
+        command.arg("--game");
+    }
+    if movement {
+        command.arg("--movement");
     }
     let mut child = command
         .stdin(Stdio::piped())

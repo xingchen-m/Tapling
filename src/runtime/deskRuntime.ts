@@ -283,7 +283,7 @@ function mount() {
     onPointerLeave()
     bubble?.dispose()
     stopWatching()
-    stopInput?.()
+    stopInput?.dispose()
     window.removeEventListener('resize', resize)
     canvas.removeEventListener('pointermove', onPointerMove)
     canvas.removeEventListener('pointerup', release)

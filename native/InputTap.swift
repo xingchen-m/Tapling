@@ -35,6 +35,17 @@ func zone(_ code: CGKeyCode) -> String? {
 
 final class Monitor {
     var tap: CFMachPort?
+    // 只有用户选择游戏模式时，才额外传递这九个公开的操作键。
+    private let game: [CGKeyCode: String] = CommandLine.arguments.contains("--game") ? [
+        CGKeyCode(kVK_ANSI_W): "KeyW", CGKeyCode(kVK_ANSI_A): "KeyA",
+        CGKeyCode(kVK_ANSI_S): "KeyS", CGKeyCode(kVK_ANSI_D): "KeyD",
+        CGKeyCode(kVK_LeftArrow): "ArrowLeft", CGKeyCode(kVK_RightArrow): "ArrowRight",
+        CGKeyCode(kVK_UpArrow): "ArrowUp", CGKeyCode(kVK_DownArrow): "ArrowDown",
+        CGKeyCode(kVK_Space): "Space",
+    ] : [:]
+    private var lastMove: CGEventTimestamp = 0
+    private var dx: Int64 = 0
+    private var dy: Int64 = 0
 
     func receive(_ type: CGEventType, _ event: CGEvent) {
         switch type {
@@ -48,13 +59,23 @@ final class Monitor {
                 emit(#"{"type":"mod","active":\#(combo || event.flags.contains(.maskShift))}"#)
                 return
             }
-            guard let key = zone(CGKeyCode(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))) else { return }
+            let code = CGKeyCode(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
+            guard let key = zone(code) else { return }
+            let label = game[code].map { #","gameKey":"\#($0)""# } ?? ""
             if type == .keyUp {
-                emit(#"{"type":"keyUp","zone":"\#(key)"}"#)
+                emit(#"{"type":"keyUp","zone":"\#(key)"\#(label)}"#)
             } else {
                 let repeating = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
-                emit(#"{"type":"keyDown","zone":"\#(key)","repeat":\#(repeating),"combo":\#(combo)}"#)
+                emit(#"{"type":"keyDown","zone":"\#(key)","repeat":\#(repeating),"combo":\#(combo)\#(label)}"#)
             }
+        case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+            dx += event.getIntegerValueField(.mouseEventDeltaX)
+            dy += event.getIntegerValueField(.mouseEventDeltaY)
+            guard event.timestamp >= lastMove + 16_000_000 else { return }
+            lastMove = event.timestamp
+            emit(#"{"type":"mouseMove","nx":\#(tanh(Double(dx) / 22)),"ny":\#(tanh(Double(dy) / 22))}"#)
+            dx = 0
+            dy = 0
         case .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp:
             let down = type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown
             let button = switch type {
@@ -70,7 +91,7 @@ final class Monitor {
     }
 }
 
-let option = CommandLine.arguments.dropFirst().first
+let option = CommandLine.arguments.dropFirst().first { !["--game", "--movement", "--no-keys", "--no-mouse", "--no-scroll"].contains($0) }
 if option == "--check" {
     let granted = CGPreflightListenEventAccess()
     emit(#"{"permission":"\#(granted ? "granted" : "denied")"}"#)
@@ -91,10 +112,17 @@ guard CGPreflightListenEventAccess() || (option == "--listen-request" && CGReque
     exit(0)
 }
 
-let types: [CGEventType] = [
-    .keyDown, .keyUp, .flagsChanged, .leftMouseDown, .leftMouseUp, .rightMouseDown,
-    .rightMouseUp, .otherMouseDown, .otherMouseUp, .scrollWheel,
-]
+var types: [CGEventType] = []
+if !CommandLine.arguments.contains("--no-keys") {
+    types += [.keyDown, .keyUp, .flagsChanged]
+}
+if !CommandLine.arguments.contains("--no-mouse") {
+    types += [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp]
+    if !CommandLine.arguments.contains("--no-scroll") { types.append(.scrollWheel) }
+    if CommandLine.arguments.contains("--movement") {
+        types += [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
+    }
+}
 let monitor = Monitor()
 guard let tap = CGEvent.tapCreate(
     tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
