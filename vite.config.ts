@@ -9,15 +9,15 @@ export default defineConfig({
   },
   plugins: [
     {
-      name: 'pet-dev-entry',
+      name: 'tapling-dev-entry',
       apply: 'serve',
       // 开发时直接加载源码，正式打包仍使用 Bun 生成的静态文件。
       transformIndexHtml: {
         order: 'pre',
         handler: (html) =>
           html
-            .replace('href="pet.css"', 'href="/src/settings/pet.css"')
-            .replace('defer src="pet.js"', 'type="module" src="/src/runtime/deskRuntime.ts"'),
+            .replace('href="tapling.css"', 'href="/src/settings/tapling.css"')
+            .replace('defer src="tapling.js"', 'type="module" src="/src/runtime/deskRuntime.ts"'),
       },
     },
   ],

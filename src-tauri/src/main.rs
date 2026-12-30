@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod startup;
 use serde_json::Value;
 use std::{
     io::{BufRead, BufReader},
@@ -47,7 +48,7 @@ async fn settings(app: tauri::AppHandle) -> tauri::Result<()> {
         return panel.set_focus();
     }
     let builder = WebviewWindowBuilder::new(&app, "settings", WebviewUrl::default())
-        .title("Pet")
+        .title(&app.package_info().name)
         .inner_size(920., 600.)
         .center()
         .accept_first_mouse(true)
@@ -82,7 +83,7 @@ fn close_settings(window: WebviewWindow) -> tauri::Result<()> {
 
 fn helper() -> std::io::Result<Command> {
     let path = std::env::current_exe()?
-        .with_file_name(format!("pet-input{}", std::env::consts::EXE_SUFFIX));
+        .with_file_name(format!("tapling-input{}", std::env::consts::EXE_SUFFIX));
     let command = Command::new(path);
     #[cfg(windows)]
     let mut command = command;
@@ -96,14 +97,41 @@ fn helper() -> std::io::Result<Command> {
     Ok(command)
 }
 
+// 仅在用户从系统设置返回时检查，不触发授权窗口，也不创建事件监听。
+#[tauri::command]
+async fn input_access(window: WebviewWindow) -> Result<bool, String> {
+    if window.label() != "settings" {
+        return Err("settings only".into());
+    }
+    if !cfg!(target_os = "macos") {
+        return Ok(true);
+    }
+    let output = helper()
+        .and_then(|mut cmd| cmd.arg("--check").output())
+        .map_err(|e| e.to_string())?;
+    match serde_json::from_slice::<Value>(&output.stdout)
+        .ok()
+        .as_ref()
+        .and_then(|v| v["permission"].as_str())
+    {
+        Some("granted") if output.status.success() => Ok(true),
+        Some("denied") if output.status.success() => Ok(false),
+        _ => Err("input helper unavailable".into()),
+    }
+}
+
 #[tauri::command]
 async fn monitor(
+    window: WebviewWindow,
     app: tauri::AppHandle,
     state: tauri::State<'_, Monitor>,
     enabled: bool,
     request: bool,
     events: Channel<Value>,
 ) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("main only".into());
+    }
     let mut current = state.0.lock().map_err(|e| e.to_string())?;
     if let Some(mut old) = current.take() {
         let _ = old.kill();
@@ -112,14 +140,15 @@ async fn monitor(
     if !enabled {
         return Ok(());
     }
+    // 授权和监听共用一个可取消的进程。等待用户操作时不持有锁。
+    let mut command = helper().map_err(|e| e.to_string())?;
     if cfg!(target_os = "macos") && request {
-        helper()
-            .and_then(|mut c| c.arg("--request").output())
-            .map_err(|e| e.to_string())?;
+        command.arg("--listen-request");
     }
-    // 仅接收本机辅助程序产生的分区与按钮事件。宿主退出时关闭管道，监听随之终止。
-    let mut child = helper()
-        .and_then(|mut c| c.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn())
+    let mut child = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
         .map_err(|e| e.to_string())?;
     let stdout = child.stdout.take().unwrap();
     let id = child.id();
@@ -134,15 +163,18 @@ async fn monitor(
         }
         // 辅助程序可能因权限不足提前退出。仅回收本次启动的进程，避免关闭刚重启的监听。
         let monitor = app.state::<Monitor>();
-        if let Ok(mut current) = monitor.0.lock() {
-            if current.as_ref().map(Child::id) == Some(id) {
-                if let Some(mut child) = current.take() {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                }
-            }
+        let Ok(mut current) = monitor.0.lock() else {
+            return;
+        };
+        if current.as_ref().map(Child::id) != Some(id) {
+            return;
         }
-        let _ = events.send(serde_json::json!({"permission":"denied"}));
+        if let Some(mut child) = current.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        drop(current);
+        let _ = events.send(serde_json::json!({"permission":"stopped"}));
     });
     Ok(())
 }
@@ -153,6 +185,9 @@ fn main() {
             position,
             drag,
             monitor,
+            input_access,
+            startup::startup,
+            startup::open_system_settings,
             quit,
             settings,
             focus_window,
@@ -162,7 +197,7 @@ fn main() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             position(app.handle().clone())?;
-            let tray = TrayIconBuilder::new().tooltip("Pet");
+            let tray = TrayIconBuilder::new().tooltip(&app.package_info().name);
             #[cfg(target_os = "macos")]
             let tray = tray.icon_templated(tauri::include_image!("icons/menu.png"));
             #[cfg(not(target_os = "macos"))]
@@ -185,5 +220,5 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("Failed to start Pet");
+        .expect("Failed to start Tapling");
 }

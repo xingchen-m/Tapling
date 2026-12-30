@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 // 只读按下/松开标志，不解析键码。跨应用只提供节奏，左右落点交替生成。
-sealed class PetInput : NativeWindow {
+sealed class TaplingInput : NativeWindow {
     [StructLayout(LayoutKind.Sequential)]
     struct Device {
         public ushort page, usage;
@@ -25,7 +25,7 @@ sealed class PetInput : NativeWindow {
     bool left;
     readonly string[] buttons = { "left", "right", "middle" };
 
-    PetInput(uint pid) {
+    TaplingInput(uint pid) {
         host = pid;
         CreateHandle(new CreateParams { Parent = new IntPtr(-3) });
     }
@@ -73,7 +73,7 @@ sealed class PetInput : NativeWindow {
     static void Main(string[] args) {
         uint pid;
         if (args.Length == 0 || !uint.TryParse(args[args.Length - 1], out pid)) return;
-        var input = new PetInput(pid);
+        var input = new TaplingInput(pid);
         if (!input.Register()) return;
         Console.WriteLine(@"{""permission"":""granted""}");
         if (args.Length == 1) {

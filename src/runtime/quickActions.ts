@@ -41,7 +41,7 @@ export function quickActions(refresh: () => void) {
         },
       ],
       ['reset', t('归位', 'Reset'), t('回到右下角', 'Move to bottom right'), () => invoke('position')],
-      ['settings', t('设置', 'Settings'), t('桌宠设置', 'Pet settings'), openSettings],
+      ['settings', t('设置', 'Settings'), t('桌宠设置', 'Tapling settings'), openSettings],
     ] as const
     for (const [id, label, title, action] of actions) {
       const button = document.createElement('button')

@@ -15,6 +15,8 @@ import {
 import { icon, skinName, t, element } from './ui'
 import { thumbnail } from './thumbnail'
 import { inputSettings } from './inputSettings'
+import { startupSettings } from './startupSettings'
+import { version } from '../../src-tauri/tauri.conf.json'
 import { slots, lookOf, matches, searchPresets, type Look } from '../characters/cat/presets'
 import type { PreviewMove, CatOptions } from '../characters/cat/options'
 
@@ -149,7 +151,7 @@ export function settingsPanel(
   const root = document.body
   root.className = 'panel'
   const stage = element(root, 'aside', 'stage')
-  canvas.ariaLabel = t('桌宠预览', 'Pet preview')
+  canvas.ariaLabel = t('桌宠预览', 'Tapling preview')
   stage.append(canvas)
   const bar = element(stage, 'div', 'capsule')
   const rankBadge = element(bar, 'span', 'capsule-rank')
@@ -168,7 +170,7 @@ export function settingsPanel(
   for (const button of [shuffle, undo]) button.title = button.ariaLabel!
 
   const nav = element(root, 'nav', 'rail')
-  nav.ariaLabel = t('桌宠设置', 'Pet settings')
+  nav.ariaLabel = t('桌宠设置', 'Tapling settings')
   const profile = element(nav, 'div', 'profile')
   profile.innerHTML = icon('skin') + t('猫咪', 'Cat')
   const more = action(
@@ -229,6 +231,7 @@ export function settingsPanel(
 
   const input = element(pane, 'section', 'input-page')
   inputSettings(input)
+  const showStartup = startupSettings()
 
   function changed() {
     refresh()
@@ -497,7 +500,9 @@ export function settingsPanel(
         break
       }
       case 'settings': {
-        const actions = group(t('桌宠', 'Pet'))
+        element(content, 'h2', '', t('启动', 'Startup'))
+        showStartup(content)
+        const actions = group(t('桌宠', 'Companion'))
         action(actions, t('回到右下角', 'Move to bottom right'), () => void invoke('position')).prepend(
           svg('reset'),
         )
@@ -514,7 +519,12 @@ export function settingsPanel(
           }
         })
         reset.prepend(svg('undo'))
-        action(actions, t('退出 Pet', 'Quit Pet'), () => void invoke('quit'), 'quit').prepend(svg('power'))
+        action(actions, t('退出 Tapling', 'Quit Tapling'), () => void invoke('quit'), 'quit').prepend(svg('power'))
+        element(content, 'h2', '', t('关于 Tapling', 'About Tapling') + ' · ' + version)
+        element(content, 'p', 'hint', t(
+          '一只会陪你敲键盘的桌面猫咪。所有设置保存在本机。项目采用 MIT 许可证。',
+          'A desktop cat that types along with you. Preferences stay on your device. Licensed under MIT.',
+        ))
         break
       }
     }

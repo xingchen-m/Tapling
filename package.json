@@ -1,12 +1,14 @@
 {
-  "name": "desktop-pet",
+  "name": "tapling",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "build": "bun build.ts",
     "dev": "bun build.ts --native-only && tauri dev",
     "package": "tauri build",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
