@@ -1,45 +1,70 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import type { MascotInputEvent } from '../../shared/types'
-// 全局输入仅由桌宠窗口持有。设置窗口即使在权限请求期间关闭，也不会中断已建立的监听。
+
+type Command = 'enable' | 'resume' | 'disable' | 'revoke'
+type Result = 'enabled' | 'disabled' | 'denied' | 'failed'
+type Message = MascotInputEvent | { permission: 'granted' | 'denied' | 'stopped' }
+
+// 只在桌宠窗口启动辅助进程。设置窗口可以随时关闭，只有明确开启才允许弹出系统授权。
 export function monitor(input: (event: MascotInputEvent) => void) {
   let generation = 0
-  function listen(enabled: boolean, request: boolean) {
+  let queue = Promise.resolve()
+  function listen(command: Command) {
     const version = ++generation
-    localStorage.setItem('inputStatus', 'pending')
-    function releaseInput() {
-      input({ type: 'keyUp' })
-      input({ type: 'mod', active: false })
-      for (const button of ['left', 'right', 'middle'] as const) input({ type: 'mouseUp', button })
-    }
-    const finish = (status: 'enabled' | 'disabled' | 'failed') => {
+    const enabled = command === 'enable' || command === 'resume'
+    localStorage.setItem('inputStatus', enabled ? 'pending' : 'stopping')
+    if (!enabled) localStorage.setItem('input', '0')
+    function finish(status: Result) {
       if (version !== generation) return
       if (status !== 'enabled') {
         generation++
-        releaseInput()
+        input({ type: 'keyUp' })
+        input({ type: 'mod', active: false })
+        for (const button of ['left', 'right', 'middle'] as const) input({ type: 'mouseUp', button })
       }
       localStorage.setItem('input', status === 'enabled' ? '1' : '0')
       localStorage.setItem('inputStatus', status)
     }
-    const events = new Channel<MascotInputEvent | { permission: string }>()
+    let connected = false
+    const events = new Channel<Message>()
     events.onmessage = (event) => {
-      if (version !== generation) return
+      if (version !== generation || !enabled) return
       if ('permission' in event) {
-        finish(event.permission === 'granted' ? 'enabled' : 'failed')
-      } else input(event)
+        switch (event.permission) {
+          case 'granted':
+            connected = true
+            return finish('enabled')
+          case 'denied':
+            return finish('denied')
+          default:
+            return finish('failed')
+        }
+      }
+      if (connected) input(event)
     }
-    void invoke('monitor', { enabled, request, events })
-      .then(() => {
-        if (!enabled) finish('disabled')
-      })
-      .catch(() => finish('failed'))
+    // 原生调用只等待进程启动，不等待用户授权。串行执行避免旧的启动覆盖新的关闭。
+    queue = queue.then(async () => {
+      if (version !== generation) return
+      try {
+        await invoke('monitor', { enabled, request: command === 'enable', events })
+        if (!enabled) finish(command === 'revoke' ? 'denied' : 'disabled')
+      } catch {
+        finish('failed')
+      }
+    })
   }
+
   function onChange(event: StorageEvent) {
-    if (event.key === 'inputStatus' && (event.newValue === 'enable' || event.newValue === 'disable')) {
-      listen(event.newValue === 'enable', true)
-    }
+    if (event.key !== 'inputStatus') return
+    const command = event.newValue
+    if (command === 'enable' || command === 'resume' || command === 'disable' || command === 'revoke')
+      listen(command)
   }
   window.addEventListener('storage', onChange)
-  if (localStorage.getItem('input') === '1') listen(true, false)
+  const previous = localStorage.getItem('inputStatus')
+  if (previous === 'disable' || previous === 'stopping' || previous === 'pending' || previous === 'revoke')
+    listen('disable')
+  else if (localStorage.getItem('input') === '1') listen('resume')
   else localStorage.setItem('inputStatus', 'disabled')
   return () => {
     generation++

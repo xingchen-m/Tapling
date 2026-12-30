@@ -80,7 +80,9 @@ export function restoreDefaults() {
   wear(actor.defaultLook)
   for (const field of [...Object.keys(interactionDefaults), 'personality', 'effects', 'ink', 'lastEffects'])
     localStorage.removeItem(key + field)
-  if (localStorage.getItem('input') === '1') localStorage.setItem('inputStatus', 'disable')
+  // 授权尚未完成时也要取消，防止返回系统设置后自动恢复。
+  if (localStorage.getItem('inputStatus') !== 'disabled' || localStorage.getItem('input') === '1')
+    localStorage.setItem('inputStatus', 'disable')
 }
 
 export function watchPreferences(update: () => void) {

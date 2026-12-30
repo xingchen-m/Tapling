@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "desktop-pet",
+      "name": "tapling",
       "dependencies": {
         "@tauri-apps/api": "2",
       },

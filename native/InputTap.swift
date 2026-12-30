@@ -70,15 +70,10 @@ final class Monitor {
     }
 }
 
-if let option = CommandLine.arguments.dropFirst().first {
-    guard option == "--check" || option == "--request" else { exit(2) }
-    let granted = option == "--request" ? CGRequestListenEventAccess() : CGPreflightListenEventAccess()
+let option = CommandLine.arguments.dropFirst().first
+if option == "--check" {
+    let granted = CGPreflightListenEventAccess()
     emit(#"{"permission":"\#(granted ? "granted" : "denied")"}"#)
-    exit(0)
-}
-
-guard CGPreflightListenEventAccess() else {
-    emit(#"{"permission":"denied"}"#)
     exit(0)
 }
 
@@ -89,6 +84,12 @@ Thread.detachNewThread {
 }
 signal(SIGTERM) { _ in _exit(0) }
 signal(SIGINT) { _ in _exit(0) }
+
+guard option == nil || option == "--listen-request" else { exit(2) }
+guard CGPreflightListenEventAccess() || (option == "--listen-request" && CGRequestListenEventAccess()) else {
+    emit(#"{"permission":"denied"}"#)
+    exit(0)
+}
 
 let types: [CGEventType] = [
     .keyDown, .keyUp, .flagsChanged, .leftMouseDown, .leftMouseUp, .rightMouseDown,
