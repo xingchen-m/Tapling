@@ -64,6 +64,7 @@ function mount() {
   const petting = new PettingGesture()
 
   function syncMotion() {
+    if (motion.matches) vfx.clear()
     brain.setMotionEnabled(!motion.matches && !document.hidden && !pressed)
   }
 
@@ -111,6 +112,7 @@ function mount() {
     const effectsEnabled = !motion.matches && loadout.effects !== 'off'
     if (effectsEnabled && emitted.length) vfx.ingest(emitted, loadout.effects)
     if (vfx.hasActive()) vfx.update(dt)
+    vfx.react(snap, loadout, motion.matches)
     hitTest = actor.render(ctx, width, height, snap, vfx, {
       dark,
       outfit: loadout,
@@ -155,8 +157,9 @@ function mount() {
       petting.reset()
       syncMotion()
     }
-    if (loadout?.effects !== next.effects) vfx.clear()
+    if (loadout?.effects !== next.effects || loadout?.vfxTheme !== next.vfxTheme) vfx.clear()
     loadout = next
+    brain.setEffectsEnabled(next.effects !== 'off')
     brain.configure(next)
     brain.setPersonality(next.personality)
   }

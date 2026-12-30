@@ -1,4 +1,4 @@
-import type { MascotSkin } from './model'
+import type { MascotSkin, MascotInk } from './model'
 import type { MascotOutfit } from './types'
 
 export type Look = MascotOutfit & { skin: MascotSkin }
@@ -10,8 +10,11 @@ export interface Preset {
   category: string
   rank: number
   look: Look
+  vfxTheme?: VfxTheme
+  ink?: MascotInk
 }
 
+export type VfxTheme = 'rainbow' | 'matrix' | 'coins' | 'stars' | 'sparks' | 'jets'
 export const slots = ['hat', 'face', 'scarf', 'cape', 'desk'] as const
 export type Slot = (typeof slots)[number]
 export function lookOf({ skin, hat, face, scarf, cape, desk }: Look): Look {

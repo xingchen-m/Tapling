@@ -46,6 +46,8 @@ export const presets: readonly Preset[] = [
     english: 'Nyan Rainbow',
     category: '热梗二创',
     rank: 4,
+    vfxTheme: 'rainbow',
+    ink: 'classic',
     look: make({ skin: 'rainbow', face: 'star', cape: 'rainbow', desk: 'rgb' }),
   },
   {
@@ -94,6 +96,8 @@ export const presets: readonly Preset[] = [
     english: 'Night Hacker',
     category: '潮流赛博',
     rank: 10,
+    vfxTheme: 'matrix',
+    ink: 'frost',
     look: make({ skin: 'black', hat: 'hood', face: 'shades', desk: 'hacker' }),
   },
 
@@ -128,6 +132,8 @@ export const presets: readonly Preset[] = [
     english: 'Volt Spark',
     category: '热梗二创',
     rank: 14,
+    vfxTheme: 'sparks',
+    ink: 'gold',
     look: make({ skin: 'electric', hat: 'cap', desk: 'arcade' }),
   },
   {
@@ -144,6 +150,8 @@ export const presets: readonly Preset[] = [
     english: 'Fortune God',
     category: '国风节庆',
     rank: 16,
+    vfxTheme: 'coins',
+    ink: 'gold',
     look: make({ skin: 'gold', hat: 'caishen', cape: 'brocade', desk: 'mahjong' }),
   },
   {
@@ -210,6 +218,8 @@ export const presets: readonly Preset[] = [
     english: 'Astronaut',
     category: '潮流赛博',
     rank: 24,
+    vfxTheme: 'jets',
+    ink: 'moonlight',
     look: make({ skin: 'galaxy', hat: 'astro', cape: 'jetpack', desk: 'rgb' }),
   },
   {

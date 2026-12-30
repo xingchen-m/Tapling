@@ -1,4 +1,6 @@
+import type { VfxTheme } from '../../shared/look'
 export interface CatSkin {
+  vfxTheme?: VfxTheme
   name: string
   english: string
   coat: string
@@ -194,6 +196,7 @@ export const catSkins = {
     backdrop: '#dcefe2',
   },
   gold: {
+    vfxTheme: 'coins',
     ...soft,
     name: '黄金招财',
     english: 'Lucky Gold',
@@ -210,6 +213,7 @@ export const catSkins = {
     backdrop: '#fff0c4',
   },
   rainbow: {
+    vfxTheme: 'rainbow',
     ...soft,
     name: '彩虹糖霜',
     english: 'Nyan Rainbow',
@@ -260,6 +264,7 @@ export const catSkins = {
     backdrop: '#d2dcf5',
   },
   electric: {
+    vfxTheme: 'sparks',
     ...soft,
     name: '电光黄猫',
     english: 'Volt Yellow',
@@ -325,6 +330,7 @@ export const catSkins = {
     backdrop: '#f0d8e4',
   },
   galaxy: {
+    vfxTheme: 'stars',
     ...soft,
     name: '深空星河',
     english: 'Starlight',

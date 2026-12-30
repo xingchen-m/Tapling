@@ -1,3 +1,6 @@
+import { BurstPool } from './bursts'
+import type { MascotSnapshot } from './brain'
+import type { MascotLoadout } from '../../shared/types'
 import { FixedPool } from '../../engine/render/fixedPool'
 import { HeadwearMotion } from './outfits/headwear'
 import { ScarfMotion } from './outfits/scarf'
@@ -25,6 +28,21 @@ export class MascotVfx {
   readonly scarf = new ScarfMotion()
   readonly cape = new ScarfMotion()
   private readonly glyphs = new FixedPool<GlyphFloat>(MAX_GLYPHS)
+  readonly bursts = new BurstPool()
+  private lastStrike = 0
+  react(
+    snap: Readonly<MascotSnapshot>,
+    loadout: Pick<MascotLoadout, 'effects' | 'vfxTheme'>,
+    reduced: boolean,
+  ) {
+    const changed = snap.strikeId !== this.lastStrike
+    this.lastStrike = snap.strikeId
+    if (reduced || loadout.effects === 'off' || !loadout.vfxTheme) {
+      if (this.bursts.count) this.bursts.clear()
+      return
+    }
+    if (changed && snap.pressure > 0.1) this.bursts.emit(snap, loadout.vfxTheme, loadout.effects)
+  }
   private seed = 29
   private rand() {
     this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0
@@ -66,6 +84,8 @@ export class MascotVfx {
     }
   }
   update(step: number) {
+    if (this.bursts.count) this.bursts.update(step)
+    if (!this.glyphs.length) return
     function advance(effect: { age: number; life: number }) {
       effect.age += step
       return effect.age < effect.life
@@ -79,15 +99,17 @@ export class MascotVfx {
     })
   }
   hasActive() {
-    return this.glyphs.hasActive()
+    return this.bursts.count > 0 || this.glyphs.hasActive()
   }
   clear() {
     this.headwear.reset()
     this.scarf.reset()
     this.cape.reset()
+    this.bursts.clear()
     this.glyphs.clear()
   }
   renderFront(ctx: CanvasRenderingContext2D, pal: Palette, dark: boolean, ink: MascotAppearance['ink']) {
+    if (this.bursts.count) this.bursts.draw(ctx)
     for (const g of this.glyphs.items()) {
       const p = g.age / g.life
       const alpha = p < 0.16 ? p / 0.16 : 1 - Math.pow((p - 0.16) / 0.84, 1.5)

@@ -307,7 +307,7 @@ export function settingsPanel(
     render()
   }
 
-  function select<K extends Exclude<keyof MascotLoadout, 'character'>>(
+  function select<K extends Exclude<keyof MascotLoadout, 'character' | 'vfxTheme'>>(
     key: K,
     value: MascotLoadout[K],
   ) {

@@ -162,7 +162,12 @@ export class MascotBrain {
   private behavior: MascotBehavior
   private reaction = new CatReaction()
   private motionEnabled = true
+  private effectsEnabled = true
   private spin = 0
+  setEffectsEnabled(enabled: boolean) {
+    this.effectsEnabled = enabled
+    if (!enabled) this.vfx.length = 0
+  }
   private strike(key: number) {
     const s = this.state
     s.strikeId++
@@ -442,7 +447,8 @@ export class MascotBrain {
     this.wake()
 
     this.state.squash = 1
-    this.vfx.push({ type: 'bubble', x: clamp(nx, -1), y: clamp(ny, -1), size: 0.06 + this.random() * 0.04 })
+    if (this.effectsEnabled && this.motionEnabled)
+      this.vfx.push({ type: 'bubble', x: clamp(nx, -1), y: clamp(ny, -1), size: 0.06 + this.random() * 0.04 })
     this.pokes = this.pokes.filter((t) => this.time - t <= 2)
     this.pokes.push(this.time)
     if (this.pokes.length >= 4) {
@@ -459,7 +465,8 @@ export class MascotBrain {
     this.reaction.reset()
     this.pointer = undefined
     this.happyUntil = this.time + 0.8
-    this.vfx.push({ type: 'heart', x: this.random() * 0.4 - 0.2, y: -0.58 })
+    if (this.effectsEnabled && this.motionEnabled)
+      this.vfx.push({ type: 'heart', x: this.random() * 0.4 - 0.2, y: -0.58 })
   }
 
   setDragging(active: boolean, vx = 0, vy = 0): void {
@@ -539,7 +546,8 @@ export class MascotBrain {
       )
       // 恢复绘制时只发当前的气泡，避免把休眠期间积压的特效一次画出。
       if (s.expression === 'sleep' && this.time >= this.nextZzz) {
-        this.vfx.push({ type: 'zzz', x: 0.25 + this.random() * 0.1, y: -0.55 })
+        if (this.effectsEnabled && this.motionEnabled)
+          this.vfx.push({ type: 'zzz', x: 0.25 + this.random() * 0.1, y: -0.55 })
         this.nextZzz = this.time + 2
       }
     }

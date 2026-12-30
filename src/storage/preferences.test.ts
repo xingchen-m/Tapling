@@ -251,3 +251,20 @@ it('角色切换隔离衣橱、开关与穿搭，主题共享，跨窗口只响�
     stop()
   }
 })
+it('套装优先于皮肤主题，手动墨色优先于推荐色', () => {
+  memory()
+  for (const [i, theme] of [
+    [4, 'rainbow'],
+    [10, 'matrix'],
+    [14, 'sparks'],
+    [16, 'coins'],
+    [24, 'jets'],
+  ] as const) {
+    wear(presets[i - 1].look)
+    expect(loadout().vfxTheme).toBe(theme)
+  }
+  expect(loadout().ink).toBe('moonlight')
+  save('ink', 'frost')
+  clearSlot('cape')
+  expect(loadout()).toMatchObject({ ink: 'frost', vfxTheme: 'stars' })
+})

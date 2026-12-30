@@ -253,6 +253,7 @@ export function renderMascotScene(
         depth: 0.46,
         tilt: 0,
         flutter: 0,
+        thrust: effects === 'off' ? 0 : snap.pressure * (effects === 'full' ? 1 : 0.4),
       }
     : null
   if (cape && !opts.reducedMotion) {

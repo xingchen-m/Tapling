@@ -101,6 +101,8 @@ const drummer = {
 
 每套使用唯一的 `id`，按 `rank` 从小到大排列。分类请沿用已有的 `category`。皮肤 ID 见 `src/characters/cat/skins.ts`，装扮选项见 `src/shared/model.ts`，其中 `scarf` 代表颈饰。整套穿戴后可以单独更换任意部件，不影响性格和互动开关。
 
+套装可指定 `vfxTheme` 和推荐色 `ink`。主题支持 `rainbow`、`matrix`、`coins`、`stars`、`sparks` 和 `jets`。完整套装的主题优先于皮肤主题，手动选择的颜色优先于推荐色。关闭特效或启用系统减少动态效果后不再发射粒子。
+
 当前只启用猫咪。添加角色时参考 `src/characters/cat/definition.ts` 实现 `CharacterDefinition`，通过 `src/characters/registry.ts` 的 `registerCharacter` 注册后，角色会出现在「更多角色」里。每个角色的穿搭、收藏、最近使用和自建套装分别保存，外观主题由所有角色共享。
 
 ## 参与项目

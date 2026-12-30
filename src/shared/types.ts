@@ -1,3 +1,4 @@
+import type { VfxTheme } from './look'
 export type PreviewMove = 'peekaboo' | 'highFive' | 'rhythm'
 export interface InteractionOptions {
   autonomous: boolean
@@ -64,6 +65,7 @@ export interface MascotAppearance extends MascotOutfit {
 }
 
 export interface MascotLoadout extends MascotAppearance, InteractionOptions {
+  vfxTheme?: VfxTheme
   character: MascotCharacter
   personality: MascotPersonality
 }

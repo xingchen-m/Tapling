@@ -12,13 +12,26 @@ function place(ctx: CanvasRenderingContext2D, pose: CapePose) {
   return Math.max(-1, Math.min(1, pose.flutter))
 }
 
-function dye(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, ...stops: string[]) {
+function dye(
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  ...stops: string[]
+) {
   const g = ctx.createLinearGradient(x0, y0, x1, y1)
   stops.forEach((c, i) => g.addColorStop(i / Math.max(1, stops.length - 1), c))
   return g
 }
 
-function fillPath(ctx: CanvasRenderingContext2D, d: string, fill: string | CanvasGradient, edge?: string, lw = 3) {
+function fillPath(
+  ctx: CanvasRenderingContext2D,
+  d: string,
+  fill: string | CanvasGradient,
+  edge?: string,
+  lw = 3,
+) {
   const p = new Path2D(d)
   ctx.fillStyle = fill
   ctx.fill(p)
@@ -93,9 +106,7 @@ export function drawRainbowCape(ctx: CanvasRenderingContext2D, pose: CapePose, l
     for (const side of sides) {
       ctx.save()
       ctx.transform(side, wind * 0.16, 0, 1, 0, 42 * wind * 0.16)
-      const clip = new Path2D(
-        'M0 -28 Q-82 -52 -152 -32 Q-204 -18 -228 18 Q-208 72 -156 68 Q-88 94 0 74 Z',
-      )
+      const clip = new Path2D('M0 -28 Q-82 -52 -152 -32 Q-204 -18 -228 18 Q-208 72 -156 68 Q-88 94 0 74 Z')
       ctx.save()
       ctx.clip(clip)
       stripes.forEach((c, i) => {
@@ -243,9 +254,13 @@ export function drawJetpackCape(ctx: CanvasRenderingContext2D, pose: CapePose, l
       ctx.fillStyle = '#2d3b59'
       ctx.fillRect(-15, 34, 30, 12)
       // 蔚蓝喷射尾焰
-      const flame = 26 + Math.abs(wind) * 16
+      const flame = 26 + Math.abs(wind) * 16 + (pose.thrust ?? 0) * 32
       const fire = dye(ctx, 0, 46, 0, 46 + flame * 1.4, '#f0fdff', '#45d9ff', '#266eff00')
-      fillPath(ctx, `M-12 46 Q0 ${46 + flame * 1.45} 14 46 Z`, fire)
+      ctx.fillStyle = fire
+      ctx.beginPath()
+      ctx.moveTo(-12, 46)
+      ctx.quadraticCurveTo(0, 46 + flame * 1.45, 14, 46)
+      ctx.fill()
       ctx.restore()
     }
   } else {

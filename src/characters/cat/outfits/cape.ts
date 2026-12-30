@@ -6,6 +6,7 @@ export interface CapePose {
   tilt: number
   flutter: number
   flying?: boolean
+  thrust?: number
 }
 
 // 单侧羽片以领口为原点。后摆随风展开，肩片和玉扣始终缝在领口上。

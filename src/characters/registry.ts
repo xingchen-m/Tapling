@@ -4,7 +4,7 @@ import type { renderMascotScene } from './cat/renderer'
 import type { MascotVfx } from './cat/effects'
 import type { MascotHit } from '../engine/geometry'
 import type { PreviewMove } from '../shared/types'
-import type { Look, Preset, Slot } from '../shared/look'
+import type { Look, Preset, Slot, VfxTheme } from '../shared/look'
 import type { InteractionOptions } from '../shared/types'
 import type { MascotPersonality } from '../shared/model'
 
@@ -19,6 +19,7 @@ export type CharacterBrain = Pick<
   | 'setPointer'
   | 'setDragging'
   | 'setMotionEnabled'
+  | 'setEffectsEnabled'
   | 'drainVfx'
   | 'setPersonality'
   | 'dispose'
@@ -31,7 +32,7 @@ interface Label {
 export interface CharacterDefinition {
   name: string
   english: string
-  skins: Readonly<Record<string, { name: string; english: string; backdrop: string }>>
+  skins: Readonly<Record<string, { name: string; english: string; backdrop: string; vfxTheme?: VfxTheme }>>
   presets: readonly Preset[]
   defaultLook: Look
   slots: readonly Slot[]

@@ -1,6 +1,6 @@
 import { characterKey, normalizeLook } from './look'
 export { characterKey } from './look'
-import { lookOf, type Look, type Slot } from '../shared/look'
+import { lookOf, matches, type Look, type Slot } from '../shared/look'
 import type { InteractionOptions, MascotLoadout } from '../shared/types'
 import { effectColors } from '../engine/effects/colors'
 import { actor, activateCharacter, characters, currentCharacter, wardrobe } from '../characters/registry'
@@ -52,12 +52,14 @@ export function loadout(): MascotLoadout {
     options[field] = stored === null ? !!actor.options[field] : stored === 'true'
   }
   const look = readLook(localStorage)
+  const kit = actor.presets.find((item) => matches(item.look, look))
   return {
     character: currentCharacter,
     ...look,
     ...options,
     personality: read(characterKey('personality'), actor.personalities, actor.defaultPersonality),
-    ink: read(characterKey('ink'), effectColors),
+    ink: read(characterKey('ink'), effectColors, kit?.ink ?? effectColors[0]),
+    vfxTheme: kit?.vfxTheme ?? actor.skins[look.skin].vfxTheme,
     effects: read(characterKey('effects'), effects, 'full'),
   }
 }
@@ -71,7 +73,7 @@ export function clearSlot(slot: Slot) {
 export function clearOutfit() {
   wear({ ...actor.defaultLook, skin: readLook(localStorage).skin })
 }
-export function save<K extends Exclude<keyof MascotLoadout, 'character'>>(
+export function save<K extends Exclude<keyof MascotLoadout, 'character' | 'vfxTheme'>>(
   field: K,
   value: MascotLoadout[K],
 ) {
