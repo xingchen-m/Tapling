@@ -55,6 +55,13 @@ export const cat: CharacterDefinition = {
     },
   ],
   moves: [
+    { id: 'draw', name: '偷偷画画', english: 'Sketch' },
+    { id: 'read', name: '翻漫画', english: 'Comics' },
+    { id: 'drink', name: '喝咖啡', english: 'Coffee' },
+    { id: 'play', name: '拨毛线球', english: 'Yarn' },
+    { id: 'snack', name: '偷吃小鱼干', english: 'Snack' },
+    { id: 'game', name: '玩游戏机', english: 'Game' },
+    { id: 'manner', name: '性格招牌动作', english: 'Signature move' },
     { id: 'peekaboo', name: '躲猫猫', english: 'Peekaboo' },
     { id: 'highFive', name: '亮掌击掌', english: 'High five' },
     { id: 'rhythm', name: '节奏拍爪', english: 'Drum roll' },

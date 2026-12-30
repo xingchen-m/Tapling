@@ -23,7 +23,15 @@ export function sampleManner(frame: SignatureFrame, personality: MascotPersonali
   // 用桌沿、藏身深度和两只肉垫来表达情绪。
   const paws = { hide: 0, left: 0, right: 0, sway: 0 }
   frame.cat = paws
-  if (personality === 'laidBack') {
+  if (personality === 'playful') {
+    // 先假寐，接着偷偷睁眼，错开双掌来一次突袭。
+    pose.blink = ease(t, 0.12, 0.53) - ease(t, 1.16, 1.27)
+    paws.hide = 0.32 * beat(0.08, 0.95, 1.36)
+    paws.left = beat(1.1, 1.44, 2.18)
+    paws.right = beat(1.44, 1.7, 2.72)
+    paws.sway = 0.9 * (paws.right - paws.left)
+    pose.lift = 0.76 * beat(1.19, 1.51, 2.45)
+  } else if (personality === 'laidBack') {
     paws.hide = 0.43 * beat(0.11, 1.8, 3.16)
     paws.sway = -0.75 * beat(0.24, 1.9, 3.08)
     pose.blink = ease(t, 0.4, 1.05) - ease(t, 2.37, 2.97)

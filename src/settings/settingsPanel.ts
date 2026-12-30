@@ -755,7 +755,10 @@ export function settingsPanel(
         traits.classList.add('choices')
         for (const id of actor.personalities) {
           const name = t(zh[id] ?? id, MASCOT_PERSONALITIES[id].name)
-          const button = action(traits, name, () => select('personality', id))
+          const button = action(traits, name, () => {
+            select('personality', id)
+            if (actor.moves.some((move) => move.id === 'manner')) preview('manner')
+          })
           button.innerHTML = icon(id, true) + name
           button.setAttribute('aria-pressed', String(value.personality === id))
         }
@@ -764,6 +767,21 @@ export function settingsPanel(
           t('闲置自主动作', 'Idle actions'),
           t('空闲时自主张望、玩耍或打盹。', 'Look around, play or nap when idle.'),
           'autonomous',
+        )
+        toggle(
+          content,
+          t('偷偷模仿主人', 'Mimic my rhythm'),
+          t('跟着打字节奏忙碌，停手后悄悄摸鱼。', 'Work along and sneak a break when you stop.'),
+          'mimic',
+        )
+        toggle(
+          content,
+          t('装扮彩蛋', 'Outfit surprises'),
+          t(
+            '闲置时偶尔触发，试试戴上耳机或巫师帽。',
+            'Occasional idle tricks. Try headphones or a wizard hat.',
+          ),
+          'surprises',
         )
         if (actor.moves.length) {
           const moves = group(t('招牌动作预览', 'Preview moves'))
@@ -775,12 +793,7 @@ export function settingsPanel(
       case 'paw': {
         const interactions = group(t('与' + actor.name + '玩耍', 'Play with ' + actor.english))
         for (const item of actor.interactions)
-          toggle(
-            interactions,
-            t(item.name, item.english),
-            t(item.description, item.hint),
-            item.field,
-          )
+          toggle(interactions, t(item.name, item.english), t(item.description, item.hint), item.field)
         break
       }
       case 'effects': {

@@ -1,3 +1,4 @@
+import { controlsKey, readControls } from './controls'
 import { profiles, type PerformanceProfile } from '../engine/performance'
 import { characterKey, normalizeLook } from './look'
 export { characterKey } from './look'
@@ -50,6 +51,8 @@ export function readLook(storage: Storage): Look {
 export function loadout(): MascotLoadout {
   const options: InteractionOptions = {
     autonomous: false,
+    mimic: false,
+    surprises: false,
     petting: false,
     highFive: false,
     peekaboo: false,
@@ -63,6 +66,7 @@ export function loadout(): MascotLoadout {
   const kit = actor.presets.find((item) => matches(item.look, look))
   return {
     character: currentCharacter,
+    controls: readControls(),
     ...look,
     ...options,
     personality: read(characterKey('personality'), actor.personalities, actor.defaultPersonality),
@@ -100,6 +104,7 @@ export function restoreDefaults() {
     'shuffle',
   ])
     localStorage.removeItem(characterKey(field))
+  localStorage.removeItem(controlsKey)
   localStorage.removeItem('app.theme')
   localStorage.removeItem('app.performance')
   if (localStorage.getItem('inputStatus') !== 'disabled' || localStorage.getItem('input') === '1')
@@ -111,7 +116,12 @@ export function watchPreferences(update: () => void, performanceChanged = update
     const field = event.key
     if (field === 'app.performance') return performanceChanged()
     if (field === null || field === 'app.character') migratePreferences(localStorage)
-    else if (field !== 'app.theme' && !field.startsWith(currentCharacter + '.')) return
+    else if (
+      field !== controlsKey &&
+      field !== 'app.theme' &&
+      !field.startsWith(currentCharacter + '.')
+    )
+      return
     update()
   }
   window.addEventListener('storage', refresh)

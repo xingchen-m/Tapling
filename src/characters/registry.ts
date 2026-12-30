@@ -28,6 +28,7 @@ export type CharacterBrain = Pick<
   | 'setPersonality'
   | 'dispose'
   | 'onInput'
+  | 'releaseInput'
 >
 interface Label {
   name: string

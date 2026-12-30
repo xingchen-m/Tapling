@@ -1,7 +1,11 @@
+import type { Controls } from '../storage/controls'
 import type { VfxTheme } from './look'
-export type PreviewMove = 'peekaboo' | 'highFive' | 'rhythm'
+export type Pastime = 'draw' | 'read' | 'drink' | 'play' | 'snack' | 'game'
+export type PreviewMove = Pastime | 'manner' | 'peekaboo' | 'highFive' | 'rhythm'
 export interface InteractionOptions {
   autonomous: boolean
+  mimic: boolean
+  surprises: boolean
   petting: boolean
   peekaboo: boolean
   highFive: boolean
@@ -66,6 +70,7 @@ export interface MascotAppearance extends MascotOutfit {
 
 export interface MascotLoadout extends MascotAppearance, InteractionOptions {
   vfxTheme?: VfxTheme
+  controls?: Controls
   character: MascotCharacter
   personality: MascotPersonality
 }

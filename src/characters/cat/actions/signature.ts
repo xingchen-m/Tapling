@@ -60,6 +60,7 @@ export class CatReaction {
   private start = 0
   private entered?: number
   private ready = 0
+  private right = false
 
   idle(now: number, personality: MascotPersonality, allowPeek: boolean) {
     const action = personality === 'playful' && allowPeek ? 'peekaboo' : 'manner'
@@ -74,6 +75,7 @@ export class CatReaction {
     this.move = undefined
     this.entered = undefined
     this.ready = 0
+    this.right = false
   }
 
   private play(move: SignatureMove, now: number) {
@@ -83,8 +85,15 @@ export class CatReaction {
     this.ready = now + signatureDurations[move] + 0.85
   }
 
-  trigger(move: SignatureMove, now: number) {
+  trigger(move: SignatureMove | 'manner', now: number, right = false) {
     this.reset()
+    this.right = right
+    if (move === 'manner') {
+      this.move = move
+      this.start = now
+      this.ready = now + mannerDuration
+      return
+    }
     this.play(move, now)
   }
 
@@ -116,7 +125,13 @@ export class CatReaction {
         if (age >= mannerDuration) this.move = undefined
         else sampleManner(frame, personality, age)
       } else if (age >= signatureDurations[this.move]) this.move = undefined
-      else poseAt(frame, this.move, age)
+      else {
+        poseAt(frame, this.move, age)
+        if (this.right && this.move === 'highFive') {
+          const { left, right, hide, sway } = frame.cat
+          frame.cat = { left: right, right: left, hide, sway: -sway }
+        }
+      }
     }
   }
 }

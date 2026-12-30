@@ -124,6 +124,47 @@ export function drawPastime(ctx: CanvasRenderingContext2D, frame: PastimeFrame, 
     }
     const turn = Math.cos(ease((t - 0.38) / 0.27) * Math.PI)
     if (Math.abs(turn) < 0.99) box(Math.min(0, turn * 0.49), 0.3, 0.49 * Math.abs(turn), 0.42, '#f2e6c8')
+  } else if (kind === 'snack') {
+    const nibble = Math.sin(t * Math.PI * 4) ** 4
+    const y = 0.43 - 0.34 * nibble
+    const x = 0.06 * wave
+    const tail = new Path2D()
+    tail.moveTo(x - 0.14, y)
+    tail.lineTo(x - 0.33, y + 0.12)
+    tail.lineTo(x - 0.33, y - 0.12)
+    tail.closePath()
+    fill(tail, '#ffab58')
+    oval(x, y, 0.219, 0.109, '#ffbd68')
+    oval(x + 0.124, y - 0.012, 0.016, 0.016, ink)
+    for (const offset of [-0.1, -0.035, 0.03])
+      line(
+        [
+          [x + offset, y - 0.05],
+          [x + offset - 0.035, y + 0.034],
+        ],
+        '#db712d',
+      )
+    hold('left', x - 0.23, y + 0.1)
+    hold('right', x + 0.19, y + 0.1)
+  } else if (kind === 'game') {
+    const y = 0.38 + wave * 0.022
+    box(-0.51, y, 1.02, 0.41, '#403c51')
+    box(-0.5, y, 0.204, 0.41, '#65d4e7')
+    box(0.296, y, 0.204, 0.41, '#ff7764')
+    box(-0.25, y + 0.045, 0.5, 0.315, '#c4eeb7')
+    line(
+      [
+        [-0.225, y + 0.27],
+        [0.21, y + 0.27],
+      ],
+      '#427758',
+    )
+    oval(0.15 * wave, y + 0.215 - (1 - wave * wave) * 0.105, 0.045, 0.045, '#f97d49')
+    for (const side of [-1, 1]) {
+      oval(0.397 * side, y + 0.11, 0.043, 0.043, ink)
+      oval(0.397 * side, y + 0.24, 0.024, 0.024, paper)
+      hold(side < 0 ? 'left' : 'right', side * 0.51, y + 0.26 + side * wave * 0.03)
+    }
   } else if (kind === 'drink') {
     const rise = 0.286
     const y = 0.48 - rise * ease((t - 0.12) / 0.25) * (1 - ease((t - 0.63) / 0.25))
@@ -136,9 +177,26 @@ export function drawPastime(ctx: CanvasRenderingContext2D, frame: PastimeFrame, 
   } else {
     const x = 0.43 * wave,
       y = 0.64 - 0.15 * (1 - wave * wave)
-    const color = '#332e30'
-    oval(x, y, 0.123, 0.123, color)
-    oval(x - 0.045, y - 0.04, 0.023, 0.023, paper)
+    oval(x, y, 0.133, 0.133, '#e98198')
+    for (const offset of [-0.057, 0, 0.057]) {
+      line(
+        [
+          [x - 0.088, y - 0.064 + offset],
+          [x + 0.081, y + 0.062 + offset],
+        ],
+        '#ffdbcf',
+        0.018,
+      )
+    }
+    line(
+      [
+        [x, y + 0.119],
+        [x + 0.17, y + 0.14],
+        [x + 0.27, y + 0.09],
+        [x + 0.34, y + 0.11],
+      ],
+      '#cc647d',
+    )
     hold('left', -0.54, 0.42 + 0.2 * Math.max(0, -wave))
     hold('right', 0.54, 0.42 + 0.2 * Math.max(0, wave))
   }
