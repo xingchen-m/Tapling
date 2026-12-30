@@ -19,3 +19,11 @@ it('互动立即提帧，长时间暂停后不补绘积压帧', () => {
   expect(clock.due(5000, 1000 / 60)).toBe(true)
   expect(clock.due(5008, 1000 / 60)).toBe(false)
 })
+
+it('低帧率定时器预留一帧，睡眠时的首个输入立即切换 60 帧', () => {
+  const clock = new FrameClock()
+  expect(clock.due(0, 125)).toBe(true)
+  expect(clock.wait(8)).toBe(100)
+  expect(clock.due(16, 1000 / 60)).toBe(true)
+  expect(clock.wait(17)).toBe(0)
+})

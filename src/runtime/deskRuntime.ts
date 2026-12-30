@@ -1,4 +1,4 @@
-import { prepareHits } from '../engine/performance'
+import { idleFps, prepareHits } from '../engine/performance'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { monitor } from '../engine/input/monitor'
@@ -16,7 +16,7 @@ import { actor } from '../characters/registry'
 import { type DeskHitTest, type MascotHit } from '../engine/geometry'
 import { PettingGesture } from '../engine/input/petting'
 import { createBlinkState, stepBlink, FrameClock } from '../engine/animation/frameLoop'
-import type { MascotLoadout } from '../shared/types'
+import type { MascotInputEvent, MascotLoadout } from '../shared/types'
 
 function mount() {
   migratePreferences(localStorage)
@@ -55,9 +55,12 @@ function mount() {
   let height = 0
   const clock = new FrameClock()
   let raf = 0
+  let timer = 0
+  let boostUntil = 0
   let lastDraw = 0
   const blinkState = createBlinkState()
   let disposed = false
+  let hidden = false
 
   // 指针与拖拽反馈
   let dragging = false
@@ -66,9 +69,11 @@ function mount() {
   let hitTest: DeskHitTest | undefined
   const petting = new PettingGesture()
 
+  let reduced = motion.matches
   function syncMotion() {
-    if (motion.matches) vfx.clear()
-    brain.setMotionEnabled(!motion.matches && !document.hidden && !pressed)
+    reduced = motion.matches
+    if (reduced) vfx.clear()
+    brain.setMotionEnabled(!reduced && !document.hidden && !pressed)
   }
 
   function resize() {
@@ -92,36 +97,36 @@ function mount() {
     canvas.style.cursor = dragging ? 'grabbing' : next ? (preview ? 'pointer' : 'grab') : 'default'
   }
 
-  function frameInterval() {
-    if (motion.matches) return 1000 / 8
+  function frameInterval(now: number) {
+    if (reduced) return now < boostUntil ? 1000 / 60 : 1000 / 8
     // 睡眠气泡随呼吸更新，避免单个粒子让整个工位切到 60 帧。
     const active =
       dragging ||
       !!pressed ||
       brain.active ||
       (brain.idleSeconds < 90 && loadout?.effects !== 'off' && vfx.hasActive())
-    return 1000 / (active ? 60 : 30)
+    return 1000 / (active || now < boostUntil ? 60 : idleFps(profile, brain.idleSeconds))
   }
 
   function draw(now: number, snap = brain.update(0)) {
     // 首帧使用本机保存的搭配。
-    if (disposed || document.hidden || !ctx || !loadout || !width || !height) return
+    if (disposed || hidden || document.hidden || !ctx || !loadout || !width || !height) return
     const maxStep = snap.idleSeconds >= 90 ? 0.2 : 0.06
     const dt = lastDraw ? Math.min(maxStep, Math.max(0, now - lastDraw) / 1000) : 1 / 60
     lastDraw = now
     const blink = stepBlink(blinkState, dt)
 
     const emitted = brain.drainVfx()
-    const effectsEnabled = !motion.matches && loadout.effects !== 'off'
+    const effectsEnabled = !reduced && loadout.effects !== 'off'
     if (effectsEnabled && emitted.length) vfx.ingest(emitted, loadout.effects)
     if (vfx.hasActive()) vfx.update(dt)
-    vfx.react(snap, loadout, motion.matches)
+    vfx.react(snap, loadout, reduced)
     hitTest = actor.render(ctx, width, height, snap, vfx, {
       dark,
       prepareHits: !pressed && !!hovered && prepareHits(profile, performance.now() - now),
       outfit: loadout,
       follow: loadout.follow,
-      reducedMotion: motion.matches,
+      reducedMotion: reduced,
       time: blinkState.time,
       blink,
       dragActive: dragging,
@@ -134,18 +139,45 @@ function mount() {
     if (!pressed && hovered && interactive && hitTest(hovered.x, hovered.y).zone === 'none') onPointerLeave()
   }
 
+  function stopFrame() {
+    cancelAnimationFrame(raf)
+    clearTimeout(timer)
+    timer = raf = 0
+  }
+  function queueFrame() {
+    timer = 0
+    if (!disposed && !hidden && !document.hidden && !raf) raf = requestAnimationFrame(tick)
+  }
+  function wakeFrame() {
+    if (disposed || hidden || document.hidden) return
+    boostUntil = performance.now() + 160
+    if (timer) clearTimeout(timer)
+    queueFrame()
+  }
+  function dispatchInput(event: MascotInputEvent) {
+    if (hidden || document.hidden || disposed) return
+    if (event.type === 'mouseMove' && (interactive || pressed)) return
+    // 媒体查询可能已变化但 change 事件尚未到达，不能为这一次按键生成浮字。
+    if (motion.matches !== reduced) syncMotion()
+    const sleeping = brain.idleSeconds >= 90
+    if (!brain.onInput(event)) return
+    if (sleeping) vfx.clear()
+    wakeFrame()
+  }
   function tick(now: number) {
-    if (disposed) return
+    raf = 0
+    if (disposed || hidden || document.hidden) return
+    if (motion.matches !== reduced) syncMotion()
     // 窗口平移不会触发 resize，及时清除旧位置的悬停状态。
     if (!pressed && hovered && (hovered.screenX !== window.screenX || hovered.screenY !== window.screenY)) {
       onPointerLeave()
     }
-    // 每次刷新都推进输入和动作，仅在需要绘制时复制快照，避免重复推进时钟。
-    brain.advance(0)
-    if (clock.due(now, frameInterval())) {
-      draw(now, brain.snapshot())
-    }
-    raf = requestAnimationFrame(tick)
+    // 事件到达时 brain 已推进到发生时间；高刷屏跳过不需要绘制的中间帧。
+    const interval = frameInterval(now)
+    if (clock.due(now, interval)) draw(now)
+    const delay = interval >= 40 ? clock.wait(performance.now()) : 0
+    if (delay >= 8) timer = window.setTimeout(queueFrame, delay)
+    else queueFrame()
   }
 
   function applyLoadout(next: MascotLoadout) {
@@ -193,6 +225,7 @@ function mount() {
 
       return
     }
+    wakeFrame()
     const x = e.offsetX
     const y = e.offsetY
     hovered = { x, y, screenX: window.screenX, screenY: window.screenY }
@@ -211,6 +244,7 @@ function mount() {
     if (!hit || hit.zone === 'none') return
     pressed = { pointer: e.pointerId, x: e.screenX, y: e.screenY, hit }
     syncMotion()
+    wakeFrame()
     hovered = null
     petting.reset()
     canvas.setPointerCapture(e.pointerId)
@@ -232,7 +266,10 @@ function mount() {
     // 先按松手位置更新命中，再处理点击，避免补发的指针移动抹掉刚落键的停笔计时。
     if (e?.type === 'pointerup') onPointerMove(e)
     else onPointerLeave()
-    if (tapped) actor.tap(brain, hit)
+    if (tapped) {
+      actor.tap(brain, hit)
+      wakeFrame()
+    }
     canvas.style.cursor = interactive ? (preview ? 'pointer' : 'grab') : 'default'
   }
 
@@ -256,15 +293,17 @@ function mount() {
   function onVisibilityChange() {
     syncMotion()
     if (document.hidden) {
-      cancelAnimationFrame(raf)
+      stopFrame()
+      brain.releaseInput()
       onWindowBlur()
       onPointerLeave()
       vfx.clear()
     } else {
-      // 隐藏时仍可能接收全局输入。只恢复当前姿势，不重放积压的按键粒子。
+      // 原生窗口 show() 返回时 WebKit 可能仍处于隐藏状态。等到页面可见再恢复监听。
+      if (!hidden) stopInput?.pause(false)
       brain.drainVfx()
       resize()
-      raf = requestAnimationFrame(tick)
+      queueFrame()
     }
   }
 
@@ -279,7 +318,7 @@ function mount() {
     if (disposed) return
     disposed = true
     onWindowBlur()
-    cancelAnimationFrame(raf)
+    stopFrame()
     onPointerLeave()
     bubble?.dispose()
     stopWatching()
@@ -316,7 +355,7 @@ function mount() {
     draw(performance.now())
   }
   const bubble = preview ? undefined : quickActions(refresh)
-  const stopInput = preview ? undefined : monitor((event) => brain.onInput(event))
+  const stopInput = preview ? undefined : monitor(dispatchInput)
   const stopWatching = watchPreferences(refresh, syncProfile)
   refresh()
   window.addEventListener('resize', resize)
@@ -336,7 +375,7 @@ function mount() {
 
   resize()
   if (preview) void invoke('focus_window').catch(() => {})
-  if (!document.hidden) raf = requestAnimationFrame(tick)
+  queueFrame()
 }
 
 mount()

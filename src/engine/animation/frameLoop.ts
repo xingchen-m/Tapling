@@ -26,6 +26,11 @@ export class FrameClock {
   private next = 0
   private interval = 0
 
+  // 低帧率时提前一个刷新周期唤醒，保留 due 的余量修正。
+  wait(now: number) {
+    return Math.max(0, this.next - now - 17)
+  }
+
   due(now: number, interval: number) {
     if (interval !== this.interval || now >= this.next + interval) {
       this.interval = interval
