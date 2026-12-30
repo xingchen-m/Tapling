@@ -56,4 +56,4 @@ export type MascotFace =
   | 'monocle'
   | 'star'
   | 'none'
-export type MascotDesk = 'bongo' | 'wood' | 'rgb' | 'piano' | 'dj' | 'arcade' | 'hacker' | 'mahjong'
+export type MascotDesk = 'computer' | 'rose' | 'office' | 'gaming' | 'terminal' | 'bongo' | 'wood' | 'rgb' | 'piano' | 'dj' | 'arcade' | 'hacker' | 'mahjong'
