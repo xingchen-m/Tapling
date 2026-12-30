@@ -56,7 +56,7 @@ export function startupSettings() {
       }
     } catch {
       hint.className = 'error'
-      hint.textContent = t('无法访问登录项，请确认 Tapling 已安装后重试。', 'Cannot access login items. Check the installation and retry.')
+      hint.textContent = t('无法读取或更新登录项，请重试。', 'Cannot read or update login items. Please try again.')
       retry.hidden = false
     } finally {
       check.checked = registered

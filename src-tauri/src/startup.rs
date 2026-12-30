@@ -21,21 +21,31 @@ mod platform {
         unsafe {
             let service = SMAppService::mainAppService();
             let before = service.status();
+            // 首次安装时主应用可能没有登录项记录。允许用户主动注册，
+            // 但注册后仍找不到记录时必须报告失败。
+            let inactive = |s| s == Status::NotRegistered || s == Status::NotFound;
             let result = match enabled {
-                Some(true) if before == Status::NotRegistered => service.registerAndReturnError(),
+                Some(true) if inactive(before) => service.registerAndReturnError(),
                 Some(false) if before == Status::Enabled || before == Status::RequiresApproval => {
                     service.unregisterAndReturnError()
                 }
                 _ => Ok(()),
             };
-            match service.status() {
+            let after = if enabled.is_none() {
+                before
+            } else {
+                service.status()
+            };
+            match after {
                 Status::RequiresApproval => Ok("approval"),
                 Status::Enabled if enabled != Some(false) => Ok("enabled"),
-                Status::NotRegistered if enabled != Some(true) => Ok("disabled"),
-                _ => Err(result
-                    .err()
-                    .map(|e| e.to_string())
-                    .unwrap_or_else(|| "unavailable".into())),
+                s if inactive(s) && enabled != Some(true) && result.is_ok() => Ok("disabled"),
+                _ => {
+                    let reason = result.err().map(|e| e.to_string()).unwrap_or_default();
+                    let error = format!("SMAppService {} -> {}: {reason}", before.0, after.0);
+                    eprintln!("{error}");
+                    Err(error)
+                }
             }
         }
     }
