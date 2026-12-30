@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod display;
 mod startup;
 use serde_json::Value;
 use std::{
@@ -28,7 +29,9 @@ fn position(app: tauri::AppHandle) -> tauri::Result<()> {
             area.position.y + (area.size.height.saturating_sub(size.height) as i32 - gap).max(0),
         ))?;
     }
-    window.show()
+    // 首次定位时通道尚未连接，显示状态由前端读取保存的模式后统一应用。
+    display::send(&app, "interactive");
+    Ok(())
 }
 #[tauri::command]
 fn drag(window: WebviewWindow) -> tauri::Result<()> {
@@ -198,11 +201,45 @@ async fn monitor(
     });
     Ok(())
 }
+fn open_panel(app: tauri::AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = settings(app).await {
+            eprintln!("Unable to open settings: {error}");
+        }
+    });
+}
 fn main() {
     tauri::Builder::default()
         .manage(Monitor::default())
+        .manage(display::Desktop::default())
+        .manage(display::PetTop::default())
+        .on_window_event(|window, event| {
+            if window.label() == "settings" {
+                match event {
+                    tauri::WindowEvent::Focused(focused) => {
+                        display::settings_focus(window.app_handle(), *focused)
+                    }
+                    tauri::WindowEvent::Destroyed => {
+                        display::settings_focus(window.app_handle(), false)
+                    }
+                    _ => {}
+                }
+            }
+            if window.label() == "main"
+                && matches!(
+                    event,
+                    tauri::WindowEvent::Moved(_) | tauri::WindowEvent::ScaleFactorChanged { .. }
+                )
+            {
+                display::send(window.app_handle(), "moved");
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             position,
+            display::connect_display,
+            display::configure_display,
+            display::settle,
+            display::cursor_distance,
             drag,
             monitor,
             input_access,
@@ -222,21 +259,28 @@ fn main() {
             let tray = tray.icon_templated(tauri::include_image!("icons/menu.png"));
             #[cfg(not(target_os = "macos"))]
             let tray = tray.icon(app.default_window_icon().unwrap().clone());
-            tray.on_tray_icon_event(move |tray, event| {
-                if let tauri::tray::TrayIconEvent::Click {
-                    button_state: tauri::tray::MouseButtonState::Up,
-                    ..
-                } = event
-                {
-                    let app = tray.app_handle().clone();
-                    tauri::async_runtime::spawn(async move {
-                        if let Err(error) = settings(app).await {
-                            eprintln!("Unable to open settings: {error}");
-                        }
-                    });
-                }
-            })
-            .build(app)?;
+            let menu = display::menu(app.handle())?;
+            tray.menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "settings" => open_panel(app.clone()),
+                    "quit" => app.exit(0),
+                    "reset" => {
+                        let _ = position(app.clone());
+                    }
+                    action => display::send(app, action),
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let tauri::tray::TrayIconEvent::Click {
+                        button: tauri::tray::MouseButton::Left,
+                        button_state: tauri::tray::MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        open_panel(tray.app_handle().clone());
+                    }
+                })
+                .build(app)?;
             Ok(())
         })
         .run(tauri::generate_context!())

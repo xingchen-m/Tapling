@@ -1,3 +1,6 @@
+import { display } from '../storage/display'
+import { mountDisplay } from './display'
+import { isComputer } from '../characters/cat/desktop/computer'
 import { idleFps, prepareHits } from '../engine/performance'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -38,7 +41,26 @@ function mount() {
   let vfx = new actor.Effects()
   let dark = false
   let profile = getPerformanceProfile()
-  if (preview) settingsPanel(canvas, refresh, (move) => brain.preview(move), syncProfile)
+  let trialActive = false
+  if (preview)
+    settingsPanel(canvas, refresh, (move) => {
+        brain.preview(move)
+        wakeFrame()
+      }, syncProfile, {
+      start() {
+        trialActive = true
+        refresh()
+      },
+      input(event) {
+        if (trialActive) dispatchInput(event)
+      },
+      stop() {
+        trialActive = false
+        brain.releaseInput()
+        vfx.clear()
+        refresh()
+      },
+    })
 
   function syncTheme() {
     const choice = getTheme()
@@ -323,6 +345,7 @@ function mount() {
     bubble?.dispose()
     stopWatching()
     stopInput?.dispose()
+    stopDisplay?.()
     window.removeEventListener('resize', resize)
     canvas.removeEventListener('pointermove', onPointerMove)
     canvas.removeEventListener('pointerup', release)
@@ -351,11 +374,33 @@ function mount() {
   function refresh() {
     syncProfile()
     syncTheme()
-    applyLoadout(readLoadout())
+    const next = readLoadout()
+    if (trialActive && !isComputer(next.desk)) next.desk = 'computer'
+    // 电脑桌镜像只交换左右爪与设备，保留键帽文字和键位顺序。
+    const flip = display().flip
+    const computer = isComputer(next.desk)
+    canvas.style.transform = flip && !computer ? 'scaleX(-1)' : ''
+    if (flip && computer && next.controls) next.controls.right = !next.controls.right
+    applyLoadout(next)
     draw(performance.now())
   }
   const bubble = preview ? undefined : quickActions(refresh)
   const stopInput = preview ? undefined : monitor(dispatchInput)
+  const stopDisplay = preview
+    ? undefined
+    : mountDisplay(
+        canvas,
+        (paused) => {
+          hidden = paused
+          stopInput?.pause(paused || document.hidden)
+          if (paused) {
+            stopFrame()
+            brain.releaseInput()
+            vfx.clear()
+          } else queueFrame()
+        },
+        refresh,
+      )
   const stopWatching = watchPreferences(refresh, syncProfile)
   refresh()
   window.addEventListener('resize', resize)

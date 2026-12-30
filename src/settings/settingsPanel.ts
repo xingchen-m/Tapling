@@ -31,6 +31,8 @@ import {
 import { icon, skinName, t, element } from './ui'
 import { profiles } from '../engine/performance'
 import { thumbnail, syncThumbnailLimit } from './thumbnail'
+import { displaySettings } from './displaySettings'
+import { devices, feedbackSettings, type Trial } from './devices'
 import { inputSettings } from './inputSettings'
 import { startupSettings } from './startupSettings'
 import { version } from '../../src-tauri/tauri.conf.json'
@@ -130,7 +132,8 @@ const pages = {
   traits: t('动作', 'Actions'),
   paw: t('专属互动', 'Interactions'),
   effects: t('特效系统', 'Effects'),
-  input: t('输入系统', 'Input'),
+  input: t('键鼠响应', 'Input'),
+  display: t('桌面显示', 'Display'),
   settings: t('通用设置', 'General'),
 }
 
@@ -159,6 +162,7 @@ export function settingsPanel(
   refresh: () => void,
   preview: (move: PreviewMove) => void,
   syncProfile: () => void,
+  trial: Trial,
 ) {
   let history = new LookHistory()
   let character = currentCharacter
@@ -341,6 +345,12 @@ export function settingsPanel(
 
   const input = element(pane, 'section', 'input-page')
   inputSettings(input)
+  const devicesPanel = element(input, 'div', '')
+  let stopTrial: (() => void) | undefined
+  function configureDevices() {
+    devicesPanel.replaceChildren()
+    stopTrial = devices(devicesPanel, refresh, trial, () => apply({ ...lookOf(loadout()), desk: 'computer' }))
+  }
   const showStartup = startupSettings()
 
   function changed() {
@@ -357,6 +367,9 @@ export function settingsPanel(
   }
 
   function show(id: Page) {
+    stopTrial?.()
+    stopTrial = undefined
+    if (id === 'input') configureDevices()
     current = id
     closeRolePopover()
     closeThemeMenu?.()
@@ -817,8 +830,12 @@ export function settingsPanel(
             'aria-pressed',
             String(value.effects === mode),
           )
+        feedbackSettings(content, refresh)
         break
       }
+      case 'display':
+        displaySettings(content, changed)
+        break
       case 'settings': {
         const appearance = group(t('外观', 'Appearance'))
         appearance.className = 'segmented'

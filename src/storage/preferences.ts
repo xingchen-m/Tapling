@@ -104,6 +104,8 @@ export function restoreDefaults() {
     'shuffle',
   ])
     localStorage.removeItem(characterKey(field))
+  localStorage.removeItem('app.location')
+  localStorage.removeItem('app.display')
   localStorage.removeItem(controlsKey)
   localStorage.removeItem('app.theme')
   localStorage.removeItem('app.performance')
@@ -118,6 +120,7 @@ export function watchPreferences(update: () => void, performanceChanged = update
     if (field === null || field === 'app.character') migratePreferences(localStorage)
     else if (
       field !== controlsKey &&
+      field !== 'app.display' &&
       field !== 'app.theme' &&
       !field.startsWith(currentCharacter + '.')
     )
