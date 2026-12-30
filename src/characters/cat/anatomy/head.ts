@@ -1,0 +1,148 @@
+import { faceAccessory } from '../outfits/accessories'
+import type { MascotFace } from '../../../shared/model'
+import { markings, type CatSkin } from '../skins'
+import type { MascotExpression } from '../../../shared/types'
+import { CAT_DESK_TILT } from './desk'
+
+const circle = 2 * Math.PI
+
+type Pose = { lookX: number; lookY: number; leftEye: number; rightEye: number; hide: number }
+
+// 帽子压住额头时，耳尖向外展，保留一高一低的轮廓。头和内耳沿用同一套局部坐标。
+function shapes() {
+  const unit = new DOMMatrix().scaleSelf(0.001)
+  function path(d: string) {
+    const shape = new Path2D()
+    shape.addPath(new Path2D(d), unit)
+    return shape
+  }
+  // 拍击时由前臂续画耳根以下的外轮廓，避免肩部重复描边。
+  const cheeks = 'C725 59 743 224 708 365 Q687 411 336 403 L-507 388 Q-635 382 -608 204'
+  // 左侧从耳根直接接前臂，右侧保留爪子后方的一小段侧腹。
+  function restingBody(hat: boolean) {
+    const rim = (hat ? 'M-481 -245' : 'M-341 -322') + crown(hat) + 'Q790 112 820 490'
+    return { rim: path(rim), fill: path(rim + 'L-410 490Z') }
+  }
+  function crown(hat: boolean) {
+    return hat
+      ? 'Q-498 -404 -489 -523 Q-486 -545 -459 -538 Q-302 -508 -205 -422 C-83 -488 197 -482 338 -388 Q477 -461 605 -467 Q628 -466 629 -439 Q660 -251 674 -36'
+      : 'Q-316 -470 -264 -552 Q-255 -570 -231 -560 Q-104 -514 -43 -416 C103 -426 304 -396 430 -312 Q529 -377 626 -383 Q648 -383 651 -362 Q687 -189 674 -36'
+  }
+  const outlines = { bare: restingBody(false), capped: restingBody(true) }
+  return {
+    outlines,
+    head: path('M-608 204 Q-581 -176 -341 -322' + crown(false) + cheeks + 'Z'),
+    ears: path(
+      'M-278 -347 Q-259 -438 -227 -486 Q-181 -473 -107 -394 Q-212 -388 -278 -347 M481 -270 Q548 -315 604 -316 Q629 -213 620 -123 Q558 -228 481 -270',
+    ),
+    capped: path('M-608 204 Q-589 -134 -481 -245' + crown(true) + cheeks + 'Z'),
+    folded: path(
+      'M-433 -301 Q-448 -388 -428 -474 Q-356 -461 -281 -394 Q-360 -365 -433 -301 M419 -349 Q511 -406 572 -406 Q598 -314 597 -220 Q515 -321 419 -349',
+    ),
+    smile: path('M-124 -12 Q-105 60 -31 3 Q-12 -15 0 -1 Q49 75 123 -1'),
+    happy: path('M-56 10 Q-3 -67 54 10'),
+    sleeping: path('M-59 -10 Q-3 49 56 -13'),
+    spiral: path('M-4 0Q-16 -32 15 -18C57 -3 20 51 -25 29C-86 -3 -19 -86 38 -39'),
+  }
+}
+
+let art: ReturnType<typeof shapes> | undefined
+
+export function drawCatHead(
+  ctx: CanvasRenderingContext2D,
+  bounce: number,
+  hat: boolean,
+  striking: boolean,
+  skin: CatSkin,
+) {
+  const parts = (art ??= shapes())
+  const body = new Path2D()
+  const pose = striking ? (hat ? parts.outlines.capped : parts.outlines.bare) : undefined
+  const offset = new DOMMatrix().translateSelf(0, bounce)
+  body.addPath(pose?.fill ?? (hat ? parts.capped : parts.head), offset)
+  ctx.save()
+  ctx.lineJoin = 'round'
+  ctx.fillStyle = skin.coat
+  ctx.strokeStyle = skin.edge
+  ctx.lineWidth = skin.line
+  ctx.fill(body)
+  markings(ctx, skin, body, bounce)
+  ctx.shadowColor = 'transparent'
+  if (pose) {
+    const rim = new Path2D()
+    rim.addPath(pose.rim, offset)
+    ctx.lineCap = 'round'
+    ctx.stroke(rim)
+  } else ctx.stroke(body)
+  ctx.translate(0, bounce)
+  ctx.fillStyle = skin.pad
+  if (skin.ears) ctx.fill(hat ? parts.folded : parts.ears)
+  ctx.restore()
+  return body
+}
+
+function oval(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry = rx, angle = 0) {
+  ctx.beginPath()
+  ctx.ellipse(x, y, rx, ry, angle, 0, circle)
+  ctx.fill()
+}
+
+export function drawCatFace(
+  ctx: CanvasRenderingContext2D,
+  pose: Pose,
+  expr: MascotExpression,
+  blink: number,
+  dressed: boolean,
+  time: number,
+  striking: boolean,
+  skin: CatSkin,
+  face: MascotFace,
+) {
+  const parts = (art ??= shapes())
+  // 趴着时五官贴近桌沿，戴颈饰或缩肩时抬到领口上方，嘴角仍能看清。
+  ctx.save()
+  ctx.translate(
+    (striking ? -0.026 : 0.005) + pose.lookX * 0.025,
+    (dressed || striking ? -0.052 : -0.003) + pose.lookY * 0.016 - pose.hide * 0.1,
+  )
+  ctx.rotate(striking ? 0.045 : 0.083)
+  ctx.fillStyle = '#fbe1e5'
+  if (skin.blush && !striking) oval(ctx, -0.385, 0.038, 0.078, 0.051, 0.21)
+  if (skin.blush && !striking) oval(ctx, 0.387, 0.03, 0.08, 0.052, -0.17)
+  ctx.fillStyle = ctx.strokeStyle = skin.eyes
+  ctx.lineWidth = skin.line + 0.008
+  ctx.lineCap = ctx.lineJoin = 'round'
+  ctx.save()
+  ctx.scale(0.78, 0.84)
+  ctx.stroke(parts.smile)
+  ctx.restore()
+  for (const side of [-1, 1]) {
+    const open = side < 0 ? pose.leftEye : pose.rightEye
+    ctx.save()
+    ctx.translate((striking ? 0.235 : 0.247) * side, -0.014)
+    if (expr === 'happy') ctx.stroke(parts.happy)
+    else if (expr === 'sleep' || open < 0.15) ctx.stroke(parts.sleeping)
+    else if (expr === 'dizzy') {
+      ctx.rotate(time * side * 5)
+      ctx.lineWidth = 0.024
+      ctx.stroke(parts.spiral)
+    } else {
+      const r = expr === 'wide' ? 0.069 : 0.049
+      const lid = expr === 'drowsy' ? 0.46 : expr === 'focus' ? 0.87 : 1
+      oval(ctx, 0, 0, r, Math.max(0.014, r * lid * open * blink))
+    }
+    ctx.restore()
+  }
+  faceAccessory(ctx, face, striking ? 0.235 : 0.247)
+  ctx.restore()
+}
+
+// 下蹲先收回爪子，之后只允许耳尖和帽顶从倾斜桌沿后探出。头与前爪分别裁切，拍下时掌尖可以越过桌沿。
+export function clipCat(ctx: CanvasRenderingContext2D, desk: DOMMatrix, cutoff: number) {
+  ctx.translate(0, cutoff)
+  ctx.rotate(CAT_DESK_TILT)
+  ctx.beginPath()
+  ctx.rect(-2, -2, 4, 2)
+  ctx.clip()
+  ctx.setTransform(desk)
+}

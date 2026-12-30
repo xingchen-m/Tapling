@@ -1,0 +1,424 @@
+import { invoke } from '@tauri-apps/api/core'
+import { actor, skins } from '../characters/registry'
+import { effectColors, hearts } from '../engine/effects/colors'
+import { MASCOT_PERSONALITIES, personalities } from '../engine/behavior/personalities'
+import type { MascotLoadout } from '../shared/types'
+import {
+  effects,
+  loadout,
+  save,
+  wardrobe,
+  watchPreferences,
+  wear,
+  restoreDefaults,
+} from '../storage/preferences'
+import { icon, skinName, t, element } from './ui'
+import { thumbnail } from './thumbnail'
+
+import { inputSettings } from './inputSettings'
+import { slots, lookOf, matches, searchPresets, type Look } from '../characters/cat/presets'
+import type { PreviewMove, CatOptions } from '../characters/cat/options'
+const zh = {
+  crown: '皇冠',
+  phones: '耳机',
+  hood: '连帽兜',
+  frog: '青蛙帽',
+  round: '圆框眼镜',
+  shades: '像素墨镜',
+  patch: '海盗眼罩',
+  vr: 'VR 眼罩',
+  blush: '腮红贴',
+  bandage: '创可贴',
+  wood: '原木桌',
+  bongo: '邦戈鼓',
+  piano: '钢琴',
+  rgb: 'RGB 键盘',
+  dj: '打碟台',
+  arcade: '街机',
+  playful: '顽皮',
+  curious: '好奇',
+  laidBack: '慵懒',
+  lively: '活泼',
+  shy: '腼腆',
+  aloof: '高冷',
+  none: '无',
+  bamboo: '斗笠',
+  tiger: '虎头帽',
+  rabbit: '兔耳',
+  santa: '圣诞帽',
+  beret: '贝雷帽',
+  crimson: '红围巾',
+  knot: '中国结',
+  seal: '玉印',
+  plaid: '格纹围巾',
+  osmanthus: '桂花',
+  teal: '青色',
+  brocade: '锦缎',
+  moon: '月纱',
+  classic: '经典',
+  gold: '金色',
+  cinnabar: '朱砂',
+  moonlight: '月光',
+  frost: '霜白',
+}
+
+const pages = {
+  kits: t('热门套装', 'Collections'),
+  skin: t('皮肤', 'Skins'),
+  outfit: t('装扮', 'Wardrobe'),
+  traits: t('动作', 'Actions'),
+  paw: t('专属互动', 'Interactions'),
+  effects: t('特效系统', 'Effects'),
+  input: t('输入系统', 'Input'),
+  settings: t('通用设置', 'General'),
+}
+type Page = keyof typeof pages
+const labels = {
+  hat: t('帽子', 'Hats'),
+  face: t('脸饰', 'Face'),
+  scarf: t('颈饰', 'Neck'),
+  cape: t('披风', 'Capes'),
+  desk: t('桌面', 'Desk'),
+}
+const intensity = { full: t('完整', 'Full'), subtle: t('轻微', 'Subtle'), off: t('关闭', 'Off') }
+type Slot = (typeof slots)[number]
+const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)]
+function randomLook(): Look {
+  if (actor.presets.length) return pick(actor.presets).look
+  const look = { ...actor.defaultLook, skin: pick(skins) }
+  for (const slot of slots)
+    Object.assign(look, { [slot]: pick(wardrobe[slot] as readonly { id: string }[]).id })
+  return look
+}
+function action(parent: HTMLElement, label: string, handler: () => void, className = 'action') {
+  const button = element(parent, 'button', className, label)
+  button.ariaLabel = label
+  button.onclick = handler
+  return button
+}
+export function settingsPanel(
+  canvas: HTMLCanvasElement,
+  refresh: () => void,
+  preview: (move: PreviewMove) => void,
+) {
+  const initial = lookOf(loadout())
+  const root = document.body
+  root.className = 'panel'
+  const stage = element(root, 'aside', 'stage')
+  canvas.ariaLabel = t('桌宠预览', 'Pet preview')
+  stage.append(canvas)
+  const bar = element(stage, 'div', 'capsule')
+  const title = element(bar, 'strong', '')
+  function apply(look: Look) {
+    wear(look)
+    changed()
+  }
+  const shuffle = action(bar, t('随机一套', 'Shuffle'), () => apply(randomLook()), 'tool')
+  const undo = action(bar, t('还原', 'Revert'), () => apply(initial), 'tool')
+  shuffle.innerHTML = icon('shuffle')
+  undo.innerHTML = icon('undo')
+  for (const button of [shuffle, undo]) button.title = button.ariaLabel!
+  const nav = element(root, 'nav', 'rail')
+  nav.ariaLabel = t('桌宠设置', 'Pet settings')
+  const profile = element(nav, 'div', 'profile')
+  profile.innerHTML = icon('skin') + t('猫咪', 'Cat')
+  const more = action(
+    profile,
+    t('更多角色', 'More characters'),
+    () => {
+      notice.hidden = !notice.hidden
+    },
+    'more',
+  )
+  more.textContent = '+'
+  more.title = more.ariaLabel!
+  const notice = element(nav, 'span', 'notice', t('目前只有猫咪', 'Only Cat is available'))
+  notice.hidden = true
+  const pane = element(root, 'main', 'pane')
+  const header = element(pane, 'header', 'toolbar')
+  const heading = element(header, 'h1', '')
+  const content = element(pane, 'section', 'content')
+  const tabs = new Map<Page, HTMLButtonElement>()
+  let current: Page = 'kits'
+  let slot: Slot = 'hat'
+  let query = '',
+    category = ''
+  for (const id of Object.keys(pages) as Page[]) {
+    if (id === 'kits' || id === 'effects')
+      element(nav, 'h2', '', id === 'kits' ? t('猫咪', 'Cat') : t('系统', 'System'))
+    const button = action(nav, pages[id], () => show(id), 'tab')
+    button.innerHTML = icon(id) + pages[id]
+    tabs.set(id, button)
+  }
+  root.onmousedown = (e) => {
+    if (
+      e.button === 0 &&
+      e.target instanceof Element &&
+      e.target.closest('.toolbar,.rail,.stage') &&
+      !e.target.closest('button,input,canvas,select')
+    )
+      void invoke('drag')
+  }
+  root.oncontextmenu = (e) => e.preventDefault()
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' || (e.metaKey && e.key === 'w')) {
+      if (
+        e.target instanceof HTMLInputElement &&
+        e.target.type === 'search' &&
+        e.target.value &&
+        e.key === 'Escape'
+      )
+        return
+      e.preventDefault()
+      void invoke('close_settings')
+    }
+  })
+  const input = element(pane, 'section', 'input-page')
+  inputSettings(input)
+
+  function changed() {
+    refresh()
+    render()
+  }
+  function select<K extends Exclude<keyof MascotLoadout, 'character'>>(key: K, value: MascotLoadout[K]) {
+    save(key, value)
+    changed()
+  }
+  function show(id: Page) {
+    current = id
+    notice.hidden = true
+    for (const [key, button] of tabs) button.setAttribute('aria-current', String(key === id))
+    heading.textContent = pages[id]
+    content.scrollTop = 0
+    render()
+  }
+  function render() {
+    const focus = document.activeElement?.getAttribute('aria-label')
+    const y = content.scrollTop
+    const value = loadout()
+    const look = lookOf(value)
+    const kit = actor.presets.find((p) => matches(p.look, look))
+    title.textContent =
+      kit?.name ??
+      (matches(look, { ...actor.defaultLook, skin: look.skin })
+        ? skinName(look.skin)
+        : skinName(look.skin) + t(' · 自定义', ' · Custom'))
+    title.title = title.textContent
+    undo.disabled = matches(look, initial)
+    header.replaceChildren(heading)
+    content.replaceChildren()
+    content.className = 'content ' + current
+    input.hidden = current !== 'input'
+    content.hidden = !input.hidden
+    function card(grid: HTMLElement, label: string, look: Look, selected: boolean, onClick: () => void) {
+      const button = action(grid, label, onClick, 'card')
+      button.replaceChildren(thumbnail(look))
+      button.style.setProperty('--backdrop', actor.skins[look.skin].backdrop)
+      element(button, 'span', 'caption', label)
+      button.setAttribute('aria-pressed', String(selected))
+      if (selected) element(button, 'span', 'tick').innerHTML = icon('check')
+      return button
+    }
+    function skinGrid(items = skins) {
+      const grid = element(content, 'div', 'grid')
+      for (const skin of items)
+        card(grid, skinName(skin), { ...actor.defaultLook, skin }, look.skin === skin, () =>
+          select('skin', skin),
+        )
+    }
+    function group(label: string) {
+      element(content, 'h2', '', label)
+      return element(content, 'div', 'group')
+    }
+    function toggle(parent: HTMLElement, name: string, description: string, field: keyof CatOptions) {
+      const label = element(parent, 'label', 'row')
+      const copy = element(label, 'div', '')
+      element(copy, 'strong', '', name)
+      element(copy, 'p', 'hint', description)
+      const check = element(label, 'input', 'switch')
+      check.type = 'checkbox'
+      check.checked = value[field]
+      check.ariaLabel = name
+      check.setAttribute('role', 'switch')
+      check.onchange = () => select(field, check.checked)
+    }
+    switch (current) {
+      case 'kits': {
+        if (!actor.presets.length) {
+          const empty = element(content, 'div', 'empty')
+          element(empty, 'strong', '', t('还没有套装', 'No collections yet'))
+          element(empty, 'p', 'hint', t('先挑一款皮肤，再搭配喜欢的装扮。', 'Choose a skin and dress it up.'))
+          action(empty, t('去搭配', 'Open wardrobe'), () => show('outfit'))
+          const sub = element(content, 'div', 'subhead')
+          element(sub, 'h2', '', t('选择皮肤', 'Choose a skin'))
+          action(sub, t('全部皮肤 ›', 'All skins ›'), () => show('skin'))
+          skinGrid(skins.slice(0, 3))
+          const desks = element(content, 'div', 'subhead')
+          element(desks, 'h2', '', t('试试桌面', 'Try a desk'))
+          action(desks, t('全部桌面 ›', 'All desks ›'), () => {
+            slot = 'desk'
+            show('outfit')
+          })
+          const samples = element(content, 'div', 'grid')
+          for (const item of wardrobe.desk.slice(1, 4)) {
+            const option = { ...look, desk: item.id }
+            card(samples, t(zh[item.id], item.name), option, item.id === look.desk, () => apply(option))
+          }
+          break
+        }
+        const search = element(header, 'input', 'search')
+        search.type = 'search'
+        search.value = query
+        search.placeholder = t('搜索套装', 'Search sets')
+        search.ariaLabel = search.placeholder
+        const filter = element(content, 'select', 'filter')
+        filter.ariaLabel = t('分类', 'Category')
+        for (const name of ['', ...new Set(actor.presets.map((k) => k.category))])
+          filter.add(new Option(name || t('全部分类', 'All categories'), name))
+        filter.value = category
+        const grid = element(content, 'div', 'grid')
+        function results() {
+          grid.replaceChildren()
+          for (const item of searchPresets(actor.presets, query, category)) {
+            const button = card(grid, item.name, item.look, matches(item.look, look), () => apply(item.look))
+            element(button, 'span', 'rank', '#' + item.rank)
+          }
+          if (!grid.childElementCount) element(grid, 'p', 'hint', t('未找到套装', 'No results'))
+        }
+        search.oninput = () => {
+          query = search.value
+          results()
+        }
+        filter.onchange = () => {
+          category = filter.value
+          results()
+        }
+        results()
+        break
+      }
+      case 'skin':
+        skinGrid()
+        break
+      case 'outfit': {
+        const segments = element(content, 'div', 'segmented')
+        for (const key of slots)
+          action(segments, labels[key], () => {
+            slot = key
+            show('outfit')
+          }).setAttribute('aria-pressed', String(slot === key))
+        const grid = element(content, 'div', 'grid')
+        for (const item of wardrobe[slot]) {
+          const option = { ...look, [slot]: item.id }
+          card(grid, t(zh[item.id], item.name), option, item.id === look[slot], () => apply(option))
+        }
+        break
+      }
+      case 'traits': {
+        const traits = group(t('性格气质', 'Temperament'))
+        traits.classList.add('choices')
+        for (const id of personalities) {
+          const name = t(zh[id], MASCOT_PERSONALITIES[id].name)
+          const button = action(traits, name, () => select('personality', id))
+          button.innerHTML = icon(id, true) + name
+          button.setAttribute('aria-pressed', String(value.personality === id))
+        }
+        toggle(
+          content,
+          t('闲置自主动作', 'Idle actions'),
+          t('空闲时自主张望、玩耍或打盹。', 'Look around, play or nap when idle.'),
+          'autonomous',
+        )
+        const moves = group(t('招牌动作预览', 'Preview moves'))
+        moves.classList.add('choices')
+        for (const id of ['peekaboo', 'highFive', 'rhythm'] as const) {
+          const name = {
+            peekaboo: t('躲猫猫', 'Peekaboo'),
+            highFive: t('击掌', 'High five'),
+            rhythm: t('节奏拍爪', 'Drum roll'),
+          }[id]
+          action(moves, name, () => preview(id))
+        }
+        break
+      }
+      case 'paw': {
+        const interactions = group(t('与猫咪玩耍', 'Play with your cat'))
+        toggle(
+          interactions,
+          t('摸头互动', 'Petting'),
+          t('轻抚头顶，猫咪会眯起眼睛。', 'Stroke the head for a smile.'),
+          'petting',
+        )
+        toggle(
+          interactions,
+          t('躲猫猫', 'Peekaboo'),
+          t('光标靠近时，猫咪会藏到桌后。', 'Move close to make the cat hide.'),
+          'peekaboo',
+        )
+        toggle(
+          interactions,
+          t('击掌回应', 'High five'),
+          t('点击爪子或桌面，猫咪会亮出肉垫。', 'Click a paw or the desk for a high five.'),
+          'highFive',
+        )
+        toggle(
+          interactions,
+          t('眼神跟随', 'Eye tracking'),
+          t('视线跟随鼠标移动。', 'Follow the pointer with the eyes.'),
+          'follow',
+        )
+        break
+      }
+      case 'effects': {
+        const colors = group(t('特效颜色', 'Effect color'))
+        colors.classList.add('swatches')
+        for (const ink of effectColors) {
+          const spec = hearts[ink]
+          const button = action(colors, t(zh[ink], spec.name), () => select('ink', ink))
+          button.style.setProperty('--color', spec.color)
+          button.setAttribute('aria-pressed', String(value.ink === ink))
+        }
+        const modes = group(t('特效强度', 'Intensity'))
+        modes.classList.add('choices')
+        for (const mode of effects)
+          action(modes, intensity[mode], () => select('effects', mode)).setAttribute(
+            'aria-pressed',
+            String(value.effects === mode),
+          )
+        break
+      }
+      case 'settings': {
+        const actions = group(t('桌宠', 'Pet'))
+        action(actions, t('回到右下角', 'Move to bottom right'), () => void invoke('position')).prepend(
+          svg('reset'),
+        )
+        const reset = action(actions, t('恢复默认设置', 'Restore defaults'), () => {
+          if (reset.dataset.confirm) {
+            restoreDefaults()
+            changed()
+          } else {
+            reset.dataset.confirm = 'yes'
+            reset.textContent = t(
+              '再次点击确认恢复默认并关闭全局输入',
+              'Click again to reset and disable global input',
+            )
+          }
+        })
+        reset.prepend(svg('undo'))
+        action(actions, t('退出 Pet', 'Quit Pet'), () => void invoke('quit'), 'quit').prepend(svg('power'))
+        break
+      }
+    }
+    content.scrollTop = y
+    if (focus)
+      Array.from(content.querySelectorAll<HTMLElement>('[aria-label]'))
+        .find((el) => el.ariaLabel === focus)
+        ?.focus({ preventScroll: true })
+  }
+  show(current)
+  watchPreferences(render)
+}
+function svg(id: Parameters<typeof icon>[0]) {
+  const span = document.createElement('span')
+  span.innerHTML = icon(id)
+  return span.firstElementChild!
+}

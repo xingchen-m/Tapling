@@ -1,0 +1,298 @@
+import { invoke } from '@tauri-apps/api/core'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { monitor } from '../engine/input/monitor'
+import { migratePreferences, loadout as readLoadout, watchPreferences } from '../storage/preferences'
+import { quickActions } from './quickActions'
+import { openSettings, english } from '../settings/ui'
+import { settingsPanel } from '../settings/settingsPanel'
+import { actor } from '../characters/registry'
+import { type DeskHitTest, type MascotHit } from '../engine/geometry'
+import { PettingGesture } from '../engine/input/petting'
+import { createBlinkState, stepBlink, FrameClock } from '../engine/animation/frameLoop'
+import type { MascotLoadout } from '../shared/types'
+
+function mount() {
+  migratePreferences(localStorage)
+  const preview = getCurrentWindow().label === 'settings'
+  document.documentElement.lang = english ? 'en' : 'zh-CN'
+  const canvas = document.createElement('canvas')
+  if (!preview) document.body.append(canvas)
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+
+  const motion = matchMedia('(prefers-reduced-motion: reduce)')
+  const brain = new actor.Brain({ now: () => performance.now() / 1000, autonomous: !preview })
+  const vfx = new actor.Effects()
+  if (preview) settingsPanel(canvas, refresh, (move) => brain.preview(move))
+
+  const theme = matchMedia('(prefers-color-scheme: dark)')
+  let loadout: MascotLoadout | undefined
+  let lookX = 0
+  let lookY = 0
+  let interactive = false
+  let width = 0
+  let height = 0
+  const clock = new FrameClock()
+  let raf = 0
+  let lastDraw = 0
+  const blinkState = createBlinkState()
+  let disposed = false
+
+  // 指针与拖拽反馈
+  let dragging = false
+  let pressed: { pointer: number; x: number; y: number; hit: MascotHit } | null = null
+  let hovered: { x: number; y: number; screenX: number; screenY: number } | null = null
+  let hitTest: DeskHitTest | undefined
+  const petting = new PettingGesture()
+
+  function syncMotion() {
+    brain.setMotionEnabled(!motion.matches && !document.hidden && !pressed)
+  }
+
+  function resize() {
+    width = Math.max(1, canvas.clientWidth)
+    height = Math.max(1, canvas.clientHeight)
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const pw = Math.ceil(width * dpr)
+    const ph = Math.ceil(height * dpr)
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw
+      canvas.height = ph
+    }
+    ctx!.setTransform(dpr, 0, 0, dpr, 0, 0)
+    lastDraw = 0
+    draw(performance.now())
+  }
+
+  function updateInteractive(next: boolean) {
+    if (interactive === next) return
+    interactive = next
+    canvas.style.cursor = dragging ? 'grabbing' : next ? (preview ? 'pointer' : 'grab') : 'default'
+  }
+
+  function frameInterval(snap: ReturnType<typeof brain.update>) {
+    if (motion.matches) return 1000 / 8
+    // 睡眠气泡随呼吸更新，避免单个粒子让整个工位切到 60 帧。
+    const active =
+      dragging ||
+      !!pressed ||
+      actor.isActive(snap) ||
+      (snap.idleSeconds < 90 && loadout?.effects !== 'off' && vfx.hasActive())
+    return 1000 / (active ? 60 : 30)
+  }
+
+  function draw(now: number, snap = brain.update(0)) {
+    // 首帧使用本机保存的搭配。
+    if (disposed || document.hidden || !ctx || !loadout || !width || !height) return
+    const maxStep = snap.idleSeconds >= 90 ? 0.2 : 0.06
+    const dt = lastDraw ? Math.min(maxStep, Math.max(0, now - lastDraw) / 1000) : 1 / 60
+    lastDraw = now
+    const blink = stepBlink(blinkState, dt)
+
+    const emitted = brain.drainVfx()
+    const effectsEnabled = !motion.matches && loadout.effects !== 'off'
+    if (effectsEnabled && emitted.length) vfx.ingest(emitted, loadout.effects)
+    if (vfx.hasActive()) vfx.update(dt)
+    hitTest = actor.render(ctx, width, height, snap, vfx, {
+      dark: theme.matches,
+      outfit: loadout,
+      follow: loadout.follow,
+      reducedMotion: motion.matches,
+      time: blinkState.time,
+      blink,
+      dragActive: dragging,
+      dragVx: snap.dragVx,
+      dragVy: snap.dragVy,
+      lookX: hovered ? lookX : undefined,
+      lookY: hovered ? lookY : undefined,
+    })
+    // 光标静止时，呼吸、歪头或键鼠动作仍可能移走身体。
+    if (!pressed && hovered && interactive && hitTest(hovered.x, hovered.y).zone === 'none') onPointerLeave()
+  }
+
+  function tick(now: number) {
+    if (disposed) return
+    // 窗口平移不会触发 resize，及时清除旧位置的悬停状态。
+    if (!pressed && hovered && (hovered.screenX !== window.screenX || hovered.screenY !== window.screenY)) {
+      onPointerLeave()
+    }
+    // 工位状态已按注入的时钟推进，绘制时复用同一份快照，避免短按被提前结算。
+    const snap = brain.update(0)
+    if (clock.due(now, frameInterval(snap))) {
+      draw(now, snap)
+    }
+    raf = requestAnimationFrame(tick)
+  }
+
+  function applyLoadout(next: MascotLoadout) {
+    if (loadout?.effects !== next.effects) vfx.clear()
+    loadout = next
+    brain.configure(next)
+    brain.setPersonality(next.personality)
+  }
+
+  function onPointerMove(e: PointerEvent) {
+    if (pressed) {
+      if (e.pointerId !== pressed.pointer) return
+      // 跨窗口松手时可能丢失 pointerup，下一次移动不能继续拖着工位。
+      if (!(e.buttons & 1)) {
+        release()
+        return
+      }
+      if (!preview && !dragging) {
+        if (Math.hypot(e.screenX - pressed.x, e.screenY - pressed.y) <= 4) return
+        dragging = true
+        brain.setDragging(true, (e.screenX - pressed.x) / 24, (e.screenY - pressed.y) / 24)
+        canvas.style.cursor = 'grabbing'
+        draw(performance.now())
+        const start = pressed
+        // 原生拖动可能先派发松手事件，异步返回时不能释放下一次按压。
+        void invoke('drag')
+          .catch(console.error)
+          .finally(() => {
+            if (pressed === start) release()
+          })
+      }
+
+      return
+    }
+    const x = e.offsetX
+    const y = e.offsetY
+    hovered = { x, y, screenX: window.screenX, screenY: window.screenY }
+    const hit = hitTest?.(e.offsetX, e.offsetY)
+    updateInteractive(!!hit && hit.zone !== 'none')
+    lookX = Math.tanh((x - width / 2) / (width * 0.25))
+    lookY = Math.tanh((y - height / 2) / (height * 0.25))
+    brain.setPointer(lookX, lookY, true)
+    if (hit?.zone !== 'head') petting.reset()
+    else if (petting.move(e.clientX, e.timeStamp)) brain.pet(0.85)
+  }
+
+  function onPointerDown(e: PointerEvent) {
+    if (e.button !== 0 || pressed) return
+    const hit = hitTest?.(e.offsetX, e.offsetY)
+    if (!hit || hit.zone === 'none') return
+    pressed = { pointer: e.pointerId, x: e.screenX, y: e.screenY, hit }
+    syncMotion()
+    hovered = null
+    petting.reset()
+    canvas.setPointerCapture(e.pointerId)
+  }
+
+  function release(e?: PointerEvent) {
+    if (!pressed || (e && e.pointerId !== pressed.pointer)) return
+    const { pointer, hit, x, y } = pressed
+    pressed = null
+    syncMotion()
+    if (canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer)
+    const tapped = !dragging && e?.type === 'pointerup' && Math.hypot(e.screenX - x, e.screenY - y) <= 4
+    if (dragging) {
+      dragging = false
+      brain.setDragging(false)
+
+      draw(performance.now())
+    }
+    // 先按松手位置更新命中，再处理点击，避免补发的指针移动抹掉刚落键的停笔计时。
+    if (e?.type === 'pointerup') onPointerMove(e)
+    else onPointerLeave()
+    if (tapped) actor.tap(brain, hit)
+    canvas.style.cursor = interactive ? (preview ? 'pointer' : 'grab') : 'default'
+  }
+
+  function onDoubleClick(e: MouseEvent) {
+    if (!preview && hitTest && hitTest(e.offsetX, e.offsetY).zone !== 'none') openSettings()
+  }
+
+  function onPointerLeave() {
+    hovered = null
+    brain.setPointer(0, 0, false)
+    petting.reset()
+    if (!pressed) updateInteractive(false)
+  }
+
+  function onWindowBlur() {
+    // 失焦会中断拖拽，但浮窗在后台时仍可响应停在身上的下一次按压。
+    release()
+    petting.reset()
+  }
+
+  function onVisibilityChange() {
+    syncMotion()
+    if (document.hidden) {
+      cancelAnimationFrame(raf)
+      onWindowBlur()
+      onPointerLeave()
+      vfx.clear()
+    } else {
+      // 隐藏时仍可能接收全局输入。只恢复当前姿势，不重放积压的按键粒子。
+      brain.drainVfx()
+      resize()
+      raf = requestAnimationFrame(tick)
+    }
+  }
+
+  function onContextMenu(e: MouseEvent) {
+    e.preventDefault()
+    if (!bubble) return
+    void invoke('focus_window')
+    bubble.show()
+  }
+
+  function dispose() {
+    if (disposed) return
+    disposed = true
+    onWindowBlur()
+    cancelAnimationFrame(raf)
+    onPointerLeave()
+    bubble?.dispose()
+    stopWatching()
+    stopInput?.()
+    window.removeEventListener('resize', resize)
+    canvas.removeEventListener('pointermove', onPointerMove)
+    canvas.removeEventListener('pointerup', release)
+    canvas.removeEventListener('pointercancel', release)
+    canvas.removeEventListener('lostpointercapture', release)
+    canvas.removeEventListener('pointerleave', onPointerLeave)
+    window.removeEventListener('blur', onWindowBlur)
+    motion.removeEventListener('change', syncMotion)
+    document.removeEventListener('visibilitychange', onVisibilityChange)
+    window.removeEventListener('beforeunload', dispose)
+    canvas.removeEventListener('pointerdown', onPointerDown)
+    canvas.removeEventListener('dblclick', onDoubleClick)
+    canvas.removeEventListener('contextmenu', onContextMenu)
+    brain.dispose()
+    vfx.clear()
+    canvas.width = 0
+    canvas.height = 0
+    canvas.remove()
+  }
+
+  syncMotion()
+  function refresh() {
+    applyLoadout(readLoadout())
+    draw(performance.now())
+  }
+  const bubble = preview ? undefined : quickActions(refresh)
+  const stopInput = preview ? undefined : monitor((event) => brain.onInput(event))
+  const stopWatching = watchPreferences(refresh)
+  refresh()
+  window.addEventListener('resize', resize)
+  canvas.addEventListener('pointermove', onPointerMove)
+  canvas.addEventListener('pointerup', release)
+  canvas.addEventListener('pointercancel', release)
+  canvas.addEventListener('lostpointercapture', release)
+  canvas.addEventListener('pointerleave', onPointerLeave)
+  window.addEventListener('blur', onWindowBlur)
+  motion.addEventListener('change', syncMotion)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  window.addEventListener('beforeunload', dispose)
+  canvas.addEventListener('pointerdown', onPointerDown)
+  canvas.addEventListener('dblclick', onDoubleClick)
+  canvas.addEventListener('contextmenu', onContextMenu)
+
+  resize()
+  if (preview) void invoke('focus_window')
+  if (!document.hidden) raf = requestAnimationFrame(tick)
+}
+
+mount()

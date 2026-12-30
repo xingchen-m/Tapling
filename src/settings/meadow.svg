@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 304 556" width="304" height="556">
+<style>
+svg{--sky:#9bd5f3;--horizon:#fff8dd;--sun:#fffad5;--far:#aacdc3;--hill:#8cbca4;--light:#dfe9a1;--grass:#a3d58e;--near:#73b68b;--tree:#64a587;--leaf:#589f7b;--mist:#fff;--petal:#fffef3;--gold:#ffbb4c}
+.night{display:none}
+@media(prefers-color-scheme:dark){
+svg{--sky:#172344;--horizon:#7975a7;--sun:#ffefcb;--far:#535784;--hill:#384a72;--light:#586d87;--grass:#374f6a;--near:#263b58;--tree:#223553;--leaf:#182b46;--mist:#848cbe;--petal:#c7cde9;--gold:#ffd785}
+.night{display:inline}.day{display:none}.clouds{opacity:.22}
+}
+</style>
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="var(--sky)"/><stop offset="1" stop-color="var(--horizon)"/></linearGradient>
+ <linearGradient id="grass" x2=".35" y2="1"><stop stop-color="var(--light)"/><stop offset=".6" stop-color="var(--grass)"/><stop offset="1" stop-color="var(--near)"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="var(--sun)" stop-opacity=".6"/><stop offset="1" stop-color="var(--sun)" stop-opacity="0"/></radialGradient>
+ <path id="cloud" d="M0 30Q1 16 24 18C26 6 40 2 49 7C68-20 103-5 101 16Q115 14 120 23Q141 21 146 30Z"/>
+ <path id="pine" d="M0 0-15 34-8 32-21 55-12 53-25 78H25L13 53 21 55 8 32 16 34Z"/>
+ <path id="tuft" d="M0 0q-3-10-12-14Q-6-5-7 1M0 0Q1-13 10-18Q5-9 5-1M1 1Q8-7 14-6L6 1"/>
+ <g id="flower"><path d="M0 0Q3 11 0 20M1 14l-6-4" stroke="var(--leaf)" fill="none" stroke-width="1.3"/><path fill="var(--petal)" d="M0-2C-6-10-11-2-3 0C-12 4-4 9 0 3C3 11 11 5 4 0C12-5 2-10 0-2"/><circle r="2.6" fill="var(--gold)"/></g>
+ <path id="star" d="M0-6Q1 0 5 0 1 0 0 6-1 0-5 0-1 0 0-6"/>
+</defs>
+<path fill="url(#sky)" d="M0 0H304V322H0Z"/>
+<circle cx="223" cy="105" r="119" fill="url(#glow)"/>
+<circle cx="223" cy="105" r="36" fill="var(--sun)"/>
+<g class="night" fill="#fff6cb">
+<use href="#star" x="100" y="98"/><use href="#star" x="169" y="44"/><use href="#star" x="35" y="155"/><use href="#star" x="266" y="192"/>
+<circle cx="50" cy="62" r="1.3"/><circle cx="143" cy="132" r="1.7"/><circle cx="273" cy="33" r="1.4"/><circle cx="179" cy="145" r="1"/><circle cx="69" cy="178" r="1.6"/><circle cx="248" cy="61" r="1.1"/>
+</g>
+<g class="clouds" fill="var(--mist)">
+<use href="#cloud" transform="translate(-51 77) scale(1.16 1.04)" opacity=".62"/>
+<use href="#cloud" transform="translate(184 133) scale(1.25 .8)" opacity=".67"/>
+<use href="#cloud" transform="translate(-23 174) scale(.8 .48)" opacity=".46"/>
+</g>
+<path class="day" d="M85 145q5-2 8 3 2-6 8-6m12-11q4-1 6 3 2-5 6-5" stroke="#6b96aa" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+<path d="M0 235Q40 239 96 275C172 311 249 206 304 217V332H0Z" fill="var(--far)"/>
+<path d="M0 259Q52 260 132 290T304 251V350H0Z" fill="var(--hill)"/>
+<g fill="var(--tree)"><use href="#pine" transform="translate(9 217) scale(.9 1.32)"/><use href="#pine" transform="translate(35 262) scale(.59 .83)"/><use href="#pine" transform="translate(280 239) scale(.58 .92)"/><use href="#pine" transform="translate(301 206) scale(.87 1.4)"/></g>
+<path d="M0 300Q114 324 304 283V556H0Z" fill="url(#grass)"/>
+<path d="M0 385Q133 406 304 354V556H0Z" fill="var(--grass)" opacity=".54"/>
+<path d="M0 440Q107 482 304 411V556H0Z" fill="var(--near)" opacity=".36"/>
+<g fill="var(--leaf)" opacity=".54">
+<use href="#tuft" transform="translate(25 355) scale(.54)"/><use href="#tuft" transform="translate(219 397) scale(.4)"/><use href="#tuft" transform="translate(96 408) scale(.44)"/><use href="#tuft" transform="translate(266 430) scale(.8)"/><use href="#tuft" x="17" y="443"/><use href="#tuft" transform="translate(155 376) scale(.28)"/><use href="#tuft" transform="translate(129 459) scale(.48)"/><use href="#tuft" transform="translate(288 335) scale(.6)"/>
+</g>
+<use href="#flower" transform="translate(45 395) rotate(-14) scale(.93)"/><use href="#flower" transform="translate(64 404) rotate(28) scale(.6)"/>
+<use href="#flower" transform="translate(239 415) rotate(-18) scale(.72)"/><use href="#flower" transform="translate(275 373) rotate(12) scale(.55)"/>
+<use href="#flower" transform="translate(106 374) scale(.43)"/>
+<g fill="var(--petal)" opacity=".85"><circle cx="186" cy="406" r="2"/><circle cx="196" cy="402" r="1.4"/><circle cx="29" cy="419" r="1.8"/><circle cx="293" cy="392" r="2"/><circle cx="89" cy="433" r="2.2"/><circle cx="260" cy="450" r="1.7"/></g>
+<path d="M0 461Q20 447 34 481Q57 461 78 510Q136 493 155 556H0ZM304 451Q267 457 273 494Q226 477 220 516Q180 501 146 556H304Z" fill="var(--tree)" opacity=".74"/>
+<path d="M0 556V499Q27 499 38 526Q84 517 110 556ZM304 556V492Q281 490 266 521Q221 513 194 556Z" fill="var(--leaf)"/>
+</svg>
