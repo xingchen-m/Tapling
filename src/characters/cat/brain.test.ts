@@ -195,3 +195,52 @@ describe('MascotBrain', () => {
     expect(brain.drainVfx()).toEqual([])
   })
 })
+
+describe('桌面连击', () => {
+  it('不同分区命中不同琴键，长按不产生额外拍击，上一帧保持不变', () => {
+    const brain = new MascotBrain()
+    const seq = new Set<number>()
+    for (const zone of [
+      'leftTop',
+      'leftMid',
+      'leftBot',
+      'rightTop',
+      'rightMid',
+      'rightBot',
+      'enter',
+      'space',
+      'backspace',
+    ] as const) {
+      brain.onInput({ type: 'keyDown', zone })
+      const first = brain.update(0.01)
+      seq.add(first.pianoKey)
+      brain.onInput({ type: 'keyDown', zone, repeat: true })
+      expect(brain.update(0.01).strikeId).toBe(first.strikeId)
+      brain.onInput({ type: 'keyUp', zone })
+    }
+    expect(seq.size).toBe(9)
+    const last = brain.update(0.01)
+    brain.tapPlay(-0.9)
+    expect(brain.update(0.01).pianoKey).toBe(0)
+    expect(last.pianoKey).toBe(13)
+  })
+  it('连击加速转盘和扫光，停手后衰减，减少动态时不旋转或扫光', () => {
+    const brain = new MascotBrain()
+    brain.tapPlay(-0.4)
+    const first = brain.update(0.03)
+    for (let i = 0; i < 7; i++) {
+      brain.onInput({ type: 'keyDown', zone: 'leftMid' })
+      brain.onInput({ type: 'keyUp', zone: 'leftMid' })
+      brain.update(0.06)
+    }
+    const busy = brain.update(0)
+    const next = brain.update(0.03)
+    expect(next.discAngle - busy.discAngle).toBeGreaterThan(first.discAngle)
+    expect(next.sweep).not.toBe(busy.sweep)
+    expect(playPose(next, false).wave).toBeGreaterThan(0.5)
+    expect(playPose(next, true)).toMatchObject({ wave: 0, discAngle: 0 })
+    const end = brain.update(8)
+    expect(end.pressure).toBeLessThan(0.001)
+    expect(brain.update(0.1).discAngle).toBe(end.discAngle)
+  })
+})

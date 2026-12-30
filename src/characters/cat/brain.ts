@@ -3,7 +3,7 @@ import type { MascotPersonality } from '../../shared/model'
 import { MascotBehavior } from '../../engine/behavior'
 import { rhythmDuration, sampleRhythm } from './actions/rhythm'
 import { CatReaction, stillPose, type SignatureFrame } from './actions/signature'
-import type { MascotExpression, MascotInputEvent, MouseButton } from '../../shared/types'
+import type { KeyZone, MascotExpression, MascotInputEvent, MouseButton } from '../../shared/types'
 import { CatPaws } from './anatomy/paws'
 
 export type { MascotExpression, MascotInputEvent, MouseButton } from '../../shared/types'
@@ -43,6 +43,11 @@ export interface MascotSnapshot extends SignatureFrame {
   cps: number
   wpm: number
   comboHeat: number
+  strikeId: number
+  pianoKey: number
+  pressure: number
+  discAngle: number
+  sweep: number
   idleSeconds: number
   squash: number
   affection: number
@@ -54,6 +59,18 @@ export interface MascotSnapshot extends SignatureFrame {
 const buttons: MouseButton[] = ['left', 'right', 'middle']
 const clamp = (value: number, min = 0, max = 1) => Math.max(min, Math.min(max, value))
 const typingWindow = 2
+const pianoKeys: Record<KeyZone, number> = {
+  leftTop: 1,
+  leftMid: 3,
+  leftBot: 5,
+  rightTop: 8,
+  rightMid: 10,
+  rightBot: 12,
+  space: 6,
+  enter: 11,
+  backspace: 13,
+  mod: 0,
+}
 const deskTiming = {
   curious: { watch: 0.33, decision: 7, durationScale: 1 },
   laidBack: { watch: 0.7, decision: 11, durationScale: 1.45 },
@@ -80,6 +97,11 @@ function initialState(personality: MascotPersonality = 'curious'): MascotSnapsho
     cps: 0,
     wpm: 0,
     comboHeat: 0,
+    strikeId: 0,
+    pianoKey: -1,
+    pressure: 0,
+    discAngle: 0,
+    sweep: 0,
     idleSeconds: 0,
     squash: 0,
     affection: 0,
@@ -140,6 +162,14 @@ export class MascotBrain {
   private behavior: MascotBehavior
   private reaction = new CatReaction()
   private motionEnabled = true
+  private spin = 0
+  private strike(key: number) {
+    const s = this.state
+    s.strikeId++
+    s.pianoKey = key
+    s.pressure = 1
+    this.spin = Math.min(15, this.spin + 1.5 + s.comboHeat * 2)
+  }
   private nextDecision: number
   private nextPastime = 15
   private previous?: Pastime
@@ -355,6 +385,7 @@ export class MascotBrain {
     if (this.disposed) return
     this.reaction.reset()
     this.wake()
+    this.strike(Math.floor(clamp((x + 1) * 7, 0, 13)))
     if (this.preferences.highFive) this.reaction.trigger('highFive', this.time)
     this.play.strike(Math.abs(x - 0.04) < 0.16 ? 'both' : x < 0.04 ? 'left' : 'right')
   }
@@ -375,6 +406,7 @@ export class MascotBrain {
           const gap = this.time - (this.strokes.at(-1) ?? -Infinity)
           this.strokes.push(this.time)
           s.comboHeat = clamp(s.comboHeat + (gap < 0.35 ? 0.17 : 0.04))
+          this.strike(pianoKeys[event.zone])
         }
         return
       case 'keyUp':
@@ -389,6 +421,7 @@ export class MascotBrain {
         mouse.nx = clamp(event.nx ?? mouse.nx, -1)
         mouse.ny = clamp(event.ny ?? mouse.ny, -1)
         if (event.type === 'mouseDown') {
+          this.strike(event.button === 'left' ? 3 : event.button === 'right' ? 10 : 6)
           this.play.strike(event.button === 'middle' ? 'both' : event.button)
           mouse.buttons[event.button] = true
         }
@@ -454,6 +487,14 @@ export class MascotBrain {
     if (!s.dragging) s.idleSeconds += dt
     s.affection *= Math.exp(-0.3 * dt)
     s.comboHeat *= Math.exp(-0.85 * dt)
+    if (this.spin > 0.001) {
+      const next = this.spin * Math.exp(-3 * dt)
+      const step = (this.spin - next) / 3
+      s.discAngle = (s.discAngle + step) % (Math.PI * 2)
+      s.sweep = (s.sweep + step * 0.37) % 1
+      s.pressure *= Math.exp(-10 * dt)
+      this.spin = next
+    } else s.pressure = 0
 
     const { mouse } = s
     mouse.active = this.time < this.mouseUntil
@@ -529,6 +570,7 @@ export class MascotBrain {
     this.nextDecision = this.time + 7
     this.behavior = new MascotBehavior(this.state.personality, this.options.seed)
     this.seed = this.options.seed ?? 1
+    this.spin = 0
     this.strokes = []
     this.pokes = []
     this.vfx = []

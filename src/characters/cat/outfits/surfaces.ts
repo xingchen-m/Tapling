@@ -85,24 +85,57 @@ function drums(ctx: Ctx, play: PlayPose) {
 }
 
 // 2. 钢琴 & RGB 机械键盘
+// 颜色和渐变在热路径外复用，连击扫光只计算标量。
+const rgbColors = Array.from(
+  { length: 48 },
+  (_, i) => 'hsl(' + (((i % 16) * 22 + Math.floor(i / 16) * 28) % 360) + ' 86% 68%)',
+)
+const pianoPaint = new WeakMap<Ctx, CanvasGradient[]>()
+function pianoColors(ctx: Ctx) {
+  let paints = pianoPaint.get(ctx)
+  if (!paints) {
+    paints = []
+    for (const pressed of [false, true]) {
+      const key = ctx.createLinearGradient(0, 0.02, 0, 0.28)
+      key.addColorStop(0, pressed ? '#ffd4b8' : '#e8e5ef')
+      key.addColorStop(0.2, pressed ? '#ffa07a' : '#ffffff')
+      key.addColorStop(1, pressed ? '#ff8561' : '#f5f2fa')
+      paints.push(key)
+    }
+    const black = ctx.createLinearGradient(0, 0.018, 0, 0.17)
+    black.addColorStop(0, '#4c465e')
+    black.addColorStop(1, '#191624')
+    paints.push(black)
+    pianoPaint.set(ctx, paints)
+  }
+  return paints
+}
+function light(ctx: Ctx, play: PlayPose, column: number, row: number, count: number, color: string) {
+  if (play.wave < 0.03) return
+  const distance = Math.abs((column + row * 0.6) / count - play.sweep)
+  const strength = 1 - Math.min(distance, Math.abs(1 - distance)) * 5
+  if (strength <= 0) return
+  const alpha = ctx.globalAlpha
+  ctx.globalAlpha *= strength * play.wave * 0.85
+  ctx.fillStyle = color
+  ctx.fill()
+  ctx.globalAlpha = alpha
+}
+
 function keys(ctx: Ctx, play: PlayPose, piano: boolean) {
   const count = piano ? 14 : 16
+  const paints = piano ? pianoColors(ctx) : undefined
   const w = 2 / count
   for (let i = 0; i < count; i++) {
     const x = -1 + i * w
     const side = x < 0 ? 'left' : 'right'
     const press = play[side].press
-    const pressed = press && Math.abs(x + w / 2 - (side === 'left' ? -0.46 : 0.32)) < w * 0.85
+    const pressed =
+      piano && play.pianoKey >= 0
+        ? i === play.pianoKey && (play.pressure > 0.28 || play.left.press > 0 || play.right.press > 0)
+        : press && Math.abs(x + w / 2 - (side === 'left' ? -0.46 : 0.32)) < w * 0.85
     for (let row = 0; row < (piano ? 1 : 3); row++) {
-      if (piano) {
-        const keyGrad = ctx.createLinearGradient(x, 0.02, x, 0.28)
-        keyGrad.addColorStop(0, pressed ? '#ffd4b8' : '#e8e5ef')
-        keyGrad.addColorStop(0.2, pressed ? '#ffa07a' : '#ffffff')
-        keyGrad.addColorStop(1, pressed ? '#ff8561' : '#f5f2fa')
-        ctx.fillStyle = keyGrad
-      } else {
-        ctx.fillStyle = pressed ? '#ffffff' : `hsl(${(i * 22 + row * 28) % 360} 86% 68%)`
-      }
+      ctx.fillStyle = paints ? paints[pressed ? 1 : 0] : pressed ? '#fff' : rgbColors[row * 16 + i]
       ctx.beginPath()
       ctx.roundRect(
         x + 0.004,
@@ -112,16 +145,14 @@ function keys(ctx: Ctx, play: PlayPose, piano: boolean) {
         0.01,
       )
       ctx.fill()
+      if (!piano) light(ctx, play, i, row, count, '#fff')
     }
   }
-  if (piano) {
+  if (paints) {
     for (let i = 1; i < count; i++) {
       if (i % 7 !== 0 && i % 7 !== 3) {
         const bx = -1 + i * w - 0.036
-        const grad = ctx.createLinearGradient(bx, 0.018, bx + 0.072, 0.17)
-        grad.addColorStop(0, '#4c465e')
-        grad.addColorStop(1, '#191624')
-        ctx.fillStyle = grad
+        ctx.fillStyle = paints[2]
         ctx.beginPath()
         ctx.roundRect(bx, 0.018, 0.072, 0.152, 0.012)
         ctx.fill()
@@ -146,6 +177,7 @@ function hackerKeys(ctx: Ctx, play: PlayPose) {
       ctx.beginPath()
       ctx.roundRect(x + 0.006, y, w - 0.018, 0.068, 0.012)
       ctx.fill()
+      light(ctx, play, i, row, count, '#53ffa8')
       ctx.strokeStyle = pressed ? '#d9ffea' : isAccent ? '#3df596' : '#1d7548'
       ctx.lineWidth = 0.012
       ctx.stroke()
@@ -290,7 +322,12 @@ export function paintSurface(ctx: Ctx, kind: MascotDesk, play: PlayPose, night: 
       ctx.stroke()
       oval(ctx, x, 0.155, 0.092, 0.044, press ? '#ffffff' : side === 'left' ? '#ff7ab8' : '#5cf5ff')
       ctx.fillStyle = '#d9d2ff'
-      ctx.fillRect(x + (press ? -0.22 : 0.13), 0.142, 0.09, 0.024)
+      ctx.save()
+      ctx.translate(x, 0.155)
+      ctx.scale(1, 0.41)
+      ctx.rotate(side === 'left' ? play.discAngle : -play.discAngle)
+      ctx.fillRect(0.122, -0.02, 0.115, 0.04)
+      ctx.restore()
     }
   } else if (kind === 'arcade') {
     // 街机按键与发光摇杆
