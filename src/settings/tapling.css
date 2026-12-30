@@ -719,6 +719,198 @@ button:disabled {
   opacity: 0.55;
 }
 
+.kit-tile {
+  position: relative;
+  min-width: 0;
+}
+.kit-tile .card {
+  width: 100%;
+  height: 100%;
+}
+.kit-tile .tick {
+  right: 7px;
+  bottom: 7px;
+  top: auto;
+  width: 16px;
+  height: 16px;
+}
+.kit-tile .caption {
+  max-width: calc(100% - 44px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.favorite,
+.manage {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  border-radius: 50%;
+  width: 25px;
+  height: 25px;
+  background: var(--glass);
+  color: var(--muted);
+  box-shadow: 0 1px 4px #0001;
+}
+.favorite:hover,
+.manage:hover {
+  background: var(--group);
+  color: var(--accent);
+}
+.favorite svg {
+  width: 15px;
+  height: 15px;
+}
+.favorite[aria-pressed='true'] {
+  color: #ed4166;
+}
+.favorite[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.manage {
+  left: 6px;
+  right: auto;
+  font-size: 10px;
+}
+.kit-tile .card:hover {
+  transform: none;
+}
+.outfit-tools,
+.closet-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mini,
+.closet-actions button {
+  font-size: 12px;
+  padding: 7px 10px;
+  background: var(--panel);
+  border-radius: 9px;
+}
+.mini:hover,
+.closet-actions button:hover {
+  background: var(--hover);
+}
+.primary-link,
+.closet-actions button.primary {
+  color: var(--accent);
+  background: var(--tint);
+  font-weight: 600;
+}
+.pane:has(.kits:not([hidden])) .toolbar h1 {
+  margin-right: auto;
+}
+.toolbar .mini {
+  white-space: nowrap;
+}
+.toolbar .search-wrap {
+  width: 42%;
+}
+.pills {
+  gap: 5px;
+}
+.pill {
+  padding: 0 9px;
+}
+.choose-mode {
+  width: 18px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 16px;
+  margin-left: -6px;
+  padding-bottom: 6px;
+}
+.shuffle-menu {
+  position: absolute;
+  z-index: 3;
+  right: 32px;
+  bottom: 79px;
+  display: grid;
+  background: var(--glass);
+  padding: 5px;
+  border-radius: 13px;
+  box-shadow: 0 5px 25px #0002;
+}
+.shuffle-menu button,
+.role-menu button {
+  padding: 8px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.shuffle-menu [aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.closet {
+  width: 365px;
+  background: var(--group);
+  border: none;
+  padding: 22px;
+  color: var(--ink);
+  border-radius: 19px;
+  box-shadow: 0 20px 60px #13192936;
+}
+.closet::backdrop {
+  background: #10192745;
+  backdrop-filter: blur(4px);
+}
+.panel .closet h2 {
+  margin: 0 0 16px;
+  font-size: 17px;
+  color: var(--ink);
+}
+.closet input,
+.closet textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  font: inherit;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+  color: var(--ink);
+  outline-color: var(--stroke);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.closet .close {
+  position: absolute;
+  right: 17px;
+  top: 16px;
+  border-radius: 50%;
+  width: 26px;
+  height: 26px;
+  background: var(--panel);
+  font-size: 18px;
+}
+.closet textarea {
+  height: 98px;
+  resize: none;
+  font: 12px/1.45 monospace;
+  overflow-wrap: anywhere;
+  margin-top: 10px;
+}
+.closet details {
+  margin-top: 17px;
+  border-top: 1px solid var(--line);
+  padding-top: 13px;
+}
+.closet summary {
+  font-size: 13px;
+  color: var(--accent);
+  cursor: pointer;
+}
+.closet-actions {
+  margin-top: 12px;
+}
 .role-menu {
   display: grid;
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel * {
+    transition: none !important;
+  }
 }

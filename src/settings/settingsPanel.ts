@@ -1,9 +1,19 @@
 import { invoke } from '@tauri-apps/api/core'
+import { closetDialog } from './closet'
+import { LookHistory, randomLook } from '../storage/wardrobe'
 import { actor, currentCharacter, characters, skins } from '../characters/registry'
 import { effectColors, hearts } from '../engine/effects/colors'
 import { MASCOT_PERSONALITIES } from '../engine/behavior/personalities'
 import type { MascotLoadout } from '../shared/types'
 import {
+  clearOutfit,
+  clearSlot,
+  recordRecent,
+  getCustomPresets,
+  getFavorites,
+  getRecent,
+  toggleFavorite,
+  characterKey,
   selectCharacter,
   effects,
   loadout,
@@ -18,7 +28,7 @@ import { thumbnail } from './thumbnail'
 import { inputSettings } from './inputSettings'
 import { startupSettings } from './startupSettings'
 import { version } from '../../src-tauri/tauri.conf.json'
-import { slots, lookOf, matches, searchPresets, type Look } from '../characters/cat/presets'
+import { lookOf, matches, searchPresets, type Look, type Slot } from '../shared/look'
 import type { PreviewMove, InteractionOptions } from '../shared/types'
 
 const zh: Record<string, string> = {
@@ -125,17 +135,6 @@ const labels = {
 }
 
 const intensity = { full: t('完整', 'Full'), subtle: t('轻微', 'Subtle'), off: t('关闭', 'Off') }
-type Slot = (typeof slots)[number]
-const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)]
-
-function randomLook(): Look {
-  if (actor.presets.length) return pick(actor.presets).look
-  const look = { ...actor.defaultLook, skin: pick(skins) }
-  for (const slot of actor.slots)
-    Object.assign(look, { [slot]: pick(wardrobe[slot] as readonly { id: string }[]).id })
-  return look
-}
-
 function action(parent: HTMLElement, label: string, handler: () => void, className = 'action') {
   const button = element(parent, 'button', className, label)
   button.ariaLabel = label
@@ -148,7 +147,7 @@ export function settingsPanel(
   refresh: () => void,
   preview: (move: PreviewMove) => void,
 ) {
-  let initial = lookOf(loadout())
+  let history = new LookHistory()
   let character = currentCharacter
   const root = document.body
   root.className = 'panel'
@@ -160,13 +159,59 @@ export function settingsPanel(
   rankBadge.hidden = true
   const title = element(bar, 'strong', '')
 
-  function apply(look: Look) {
+  function apply(look: Look, id?: string) {
     wear(look)
+    if (id) recordRecent(id)
     changed()
   }
 
-  const shuffle = action(bar, t('随机一套', 'Shuffle'), () => apply(randomLook()), 'tool')
-  const undo = action(bar, t('还原', 'Revert'), () => apply(initial), 'tool')
+  const shuffleMode = () => (localStorage.getItem(characterKey('shuffle')) === 'mix' ? 'mix' : 'popular')
+  const shuffle = action(
+    bar,
+    t('随机一套', 'Shuffle'),
+    () => {
+      const outfit = randomLook(lookOf(loadout()), shuffleMode())
+      apply(outfit, actor.presets.find((p) => matches(p.look, outfit))?.id)
+    },
+    'tool',
+  )
+  const modes = element(stage, 'div', 'shuffle-menu')
+  modes.hidden = true
+  const choose = action(
+    bar,
+    t('随机模式', 'Shuffle mode'),
+    () => {
+      modes.hidden = !modes.hidden
+    },
+    'choose-mode',
+  )
+  choose.textContent = '⌄'
+  choose.title = choose.ariaLabel!
+  for (const id of ['popular', 'mix'] as const) {
+    const b = action(
+      modes,
+      id === 'popular' ? t('随机热门套装', 'Popular looks') : t('盲盒自由混搭', 'Mix & match'),
+      () => {
+        localStorage.setItem(characterKey('shuffle'), id)
+        modes.hidden = true
+        render()
+      },
+    )
+    b.dataset.mode = id
+  }
+  document.addEventListener('pointerdown', (e) => {
+    if (e.target instanceof Node && !modes.contains(e.target) && !choose.contains(e.target))
+      modes.hidden = true
+  })
+  const undo = action(
+    bar,
+    t('撤销', 'Undo'),
+    () => {
+      const previous = history.undo()
+      if (previous) apply(previous)
+    },
+    'tool',
+  )
   shuffle.innerHTML = icon('shuffle')
   undo.innerHTML = icon('undo')
   for (const button of [shuffle, undo]) button.title = button.ariaLabel!
@@ -228,8 +273,13 @@ export function settingsPanel(
   }
   root.oncontextmenu = (e) => e.preventDefault()
   window.addEventListener('keydown', (e) => {
+    if (document.querySelector('dialog[open]')) return
     if (e.key === 'Escape' && !roleMenu.hidden) {
       roleMenu.hidden = true
+      return
+    }
+    if (e.key === 'Escape' && !modes.hidden) {
+      modes.hidden = true
       return
     }
     if (e.key === 'Escape' || (e.metaKey && e.key === 'w')) {
@@ -254,7 +304,10 @@ export function settingsPanel(
     render()
   }
 
-  function select<K extends Exclude<keyof MascotLoadout, 'character'>>(key: K, value: MascotLoadout[K]) {
+  function select<K extends Exclude<keyof MascotLoadout, 'character'>>(
+    key: K,
+    value: MascotLoadout[K],
+  ) {
     save(key, value)
     changed()
   }
@@ -275,9 +328,10 @@ export function settingsPanel(
     const look = lookOf(value)
     if (character !== currentCharacter) {
       character = currentCharacter
-      initial = look
+      history = new LookHistory()
       slot = actor.slots[0]
       query = category = ''
+      document.querySelector('dialog')?.close()
     }
     display.textContent = t(actor.name, actor.english)
     nav.querySelector('h2')!.textContent = display.textContent
@@ -291,10 +345,16 @@ export function settingsPanel(
       show('kits')
       return
     }
-    const kit = actor.presets.find((p) => matches(p.look, look))
+    for (const b of modes.querySelectorAll('button'))
+      b.setAttribute('aria-pressed', String(b.dataset.mode === shuffleMode()))
+    shuffle.title =
+      shuffleMode() === 'mix' ? t('盲盒自由混搭', 'Mix & match') : t('随机热门套装', 'Popular looks')
+    history.observe(look)
+    const custom = getCustomPresets()
+    const kit = actor.presets.find((p) => matches(p.look, look)) ?? custom.find((p) => matches(p.look, look))
 
     if (kit) {
-      rankBadge.hidden = false
+      rankBadge.hidden = !kit.rank
       rankBadge.textContent = '#' + kit.rank
       rankBadge.className = 'capsule-rank' + (kit.rank <= 3 ? ` top-${kit.rank}` : '')
       title.textContent = t(kit.name, kit.english)
@@ -305,7 +365,7 @@ export function settingsPanel(
         : skinName(look.skin) + t(' · 自定义', ' · Custom')
     }
     title.title = title.textContent
-    undo.disabled = matches(look, initial)
+    undo.disabled = !history.canUndo
 
     header.replaceChildren(heading)
     content.replaceChildren()
@@ -328,6 +388,7 @@ export function settingsPanel(
       button.style.setProperty('--backdrop', actor.skins[previewLook.skin].backdrop)
       element(button, 'span', 'caption', label)
       button.setAttribute('aria-pressed', String(selected))
+      button.title = label
       if (selected) element(button, 'span', 'tick').innerHTML = icon('check')
       return button
     }
@@ -368,6 +429,17 @@ export function settingsPanel(
 
     switch (current) {
       case 'kits': {
+        const manage = (item?: (typeof custom)[number]) =>
+          closetDialog(
+            look,
+            () => {
+              category = 'custom'
+              query = ''
+              show('kits')
+            },
+            item,
+          )
+        action(header, t('保存搭配', 'Save look'), () => manage(), 'mini primary-link')
         const searchWrap = element(header, 'div', 'search-wrap')
         searchWrap.innerHTML = icon('search')
         const search = element(searchWrap, 'input', 'search')
@@ -376,25 +448,50 @@ export function settingsPanel(
         search.placeholder = t('搜索套装或编号', 'Search name or #')
         search.ariaLabel = search.placeholder
 
-        const categories = ['', ...new Set(actor.presets.map((k) => k.category))]
+        const favorites = getFavorites(custom)
+        const recent = getRecent(custom)
+        const library = { favorites, recent, custom }
+        const special: Record<string, string> = {
+          favorites: t('收藏', 'Favorites'),
+          recent: t('最近', 'Recent'),
+          custom: t('我的衣橱', 'My closet'),
+        }
+        const categories = [
+          '',
+          'favorites',
+          'recent',
+          'custom',
+          ...new Set(actor.presets.map((k) => k.category)),
+        ]
         const pillBar = element(content, 'div', 'pills')
         pillBar.setAttribute('role', 'tablist')
         pillBar.ariaLabel = t('分类筛选', 'Filter by category')
         const pillButtons = new Map<string, HTMLButtonElement>()
         for (const cat of categories) {
-          const count = cat
-            ? actor.presets.filter((p) => p.category === cat).length
-            : actor.presets.length
-          const label = cat ? t(cat, categoryEn[cat] ?? cat) : t('全部', 'All')
+          const count =
+            cat === 'favorites'
+              ? favorites.length
+              : cat === 'recent'
+                ? recent.length
+                : cat === 'custom'
+                  ? custom.length
+                  : cat
+                    ? actor.presets.filter((p) => p.category === cat).length
+                    : actor.presets.length
+          const label = special[cat] ?? (cat ? t(cat, categoryEn[cat] ?? cat) : t('全部', 'All'))
           const pill = element(pillBar, 'button', 'pill')
           pill.setAttribute('role', 'tab')
+          pill.setAttribute('aria-selected', String(category === cat))
           pill.setAttribute('aria-pressed', String(category === cat))
           pill.ariaLabel = label
           element(pill, 'span', '', label)
           element(pill, 'em', 'pill-count', String(count))
           pill.onclick = () => {
             category = cat
-            for (const [k, btn] of pillButtons) btn.setAttribute('aria-pressed', String(k === cat))
+            for (const [k, btn] of pillButtons) {
+              btn.setAttribute('aria-pressed', String(k === cat))
+              btn.setAttribute('aria-selected', String(k === cat))
+            }
             results()
           }
           pillButtons.set(cat, pill)
@@ -403,24 +500,63 @@ export function settingsPanel(
         const grid = element(content, 'div', 'grid')
         function results() {
           grid.replaceChildren()
-          const items = searchPresets(actor.presets, query, category)
+          const items = searchPresets(actor.presets, query, category, library)
           items.forEach((item, idx) => {
             const label = t(item.name, item.english)
+            const tile = element(grid, 'div', 'kit-tile')
             const button = card(
-              grid,
+              tile,
               label,
               item.look,
               matches(item.look, look),
-              () => apply(item.look),
+              () => apply(item.look, item.id),
               'full',
               idx >= 9,
             )
-            const badge = element(button, 'span', 'rank', '#' + item.rank)
-            if (item.rank <= 3) badge.classList.add('top-' + item.rank)
+            if (item.rank) {
+              const badge = element(button, 'span', 'rank', '#' + item.rank)
+              if (item.rank <= 3) badge.classList.add('top-' + item.rank)
+            }
+            // 收藏不改变穿搭。只更新当前按钮和计数，避免重建 30 张画布。
+            const heart = element(tile, 'button', 'favorite')
+            heart.innerHTML = icon('heart')
+            function paintHeart(liked: boolean) {
+              heart.ariaLabel = (liked ? t('取消收藏', 'Unfavorite ') : t('收藏', 'Favorite ')) + label
+              heart.setAttribute('aria-pressed', String(liked))
+              heart.title = heart.ariaLabel
+            }
+            paintHeart(favorites.includes(item.id))
+            heart.onclick = () => {
+              const liked = toggleFavorite(item.id)
+              if (liked) favorites.unshift(item.id)
+              else favorites.splice(favorites.indexOf(item.id), 1)
+              paintHeart(liked)
+              pillButtons.get('favorites')!.querySelector('em')!.textContent = String(favorites.length)
+              if (category === 'favorites') {
+                tile.remove()
+                if (!grid.childElementCount) results()
+              }
+            }
+            if (!item.rank) {
+              const edit = action(tile, t('管理', 'Manage ') + label, () => manage(item), 'manage')
+              edit.textContent = '•••'
+              edit.title = edit.ariaLabel!
+            }
           })
           if (!grid.childElementCount) {
             const empty = element(grid, 'div', 'empty-search')
-            element(empty, 'p', 'hint', t('未找到匹配的套装', 'No matching collections'))
+            const hint =
+              category === 'custom'
+                ? t('保存当前穿搭，或从分享码导入。', 'Save a look or import a code.')
+                : category === 'favorites'
+                  ? t('点击套装卡片上的爱心即可收藏。', 'Use the heart on a look to add it here.')
+                  : t('穿戴过的最近 8 套会出现在这里。', 'Your last eight looks appear here.')
+            element(
+              empty,
+              'p',
+              'hint',
+              query || !special[category] ? t('未找到匹配的套装', 'No matches') : hint,
+            )
           }
         }
         search.oninput = () => {
@@ -435,6 +571,36 @@ export function settingsPanel(
         break
       case 'outfit': {
         const segments = element(content, 'div', 'segmented')
+        const tools = element(header, 'div', 'outfit-tools')
+        action(
+          tools,
+          t('清空', 'Reset ') + labels[slot],
+          () => {
+            clearSlot(slot)
+            changed()
+          },
+          'mini',
+        ).disabled = look[slot] === actor.defaultLook[slot]
+        action(
+          tools,
+          t('清空全部', 'Reset all'),
+          () => {
+            clearOutfit()
+            changed()
+          },
+          'mini',
+        ).disabled = actor.slots.every((k) => look[k] === actor.defaultLook[k])
+        action(
+          tools,
+          t('保存搭配', 'Save look'),
+          () =>
+            closetDialog(look, () => {
+              category = 'custom'
+              query = ''
+              show('kits')
+            }),
+          'mini primary-link',
+        )
         for (const key of actor.slots) {
           const btn = action(segments, labels[key], () => {
             slot = key
@@ -527,12 +693,19 @@ export function settingsPanel(
           }
         })
         reset.prepend(svg('undo'))
-        action(actions, t('退出 Tapling', 'Quit Tapling'), () => void invoke('quit'), 'quit').prepend(svg('power'))
+        action(actions, t('退出 Tapling', 'Quit Tapling'), () => void invoke('quit'), 'quit').prepend(
+          svg('power'),
+        )
         element(content, 'h2', '', t('关于 Tapling', 'About Tapling') + ' · ' + version)
-        element(content, 'p', 'hint', t(
-          '一只会陪你敲键盘的桌面猫咪。所有设置保存在本机。项目采用 MIT 许可证。',
-          'A desktop cat that types along with you. Preferences stay on your device. Licensed under MIT.',
-        ))
+        element(
+          content,
+          'p',
+          'hint',
+          t(
+            '一只会陪你敲键盘的桌面猫咪。所有设置保存在本机。项目采用 MIT 许可证。',
+            'A desktop cat that types along with you. Preferences stay on your device. Licensed under MIT.',
+          ),
+        )
         break
       }
     }

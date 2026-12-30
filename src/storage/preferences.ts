@@ -1,6 +1,6 @@
 import { characterKey, normalizeLook } from './look'
 export { characterKey } from './look'
-import { lookOf, type Look } from '../shared/look'
+import { lookOf, type Look, type Slot } from '../shared/look'
 import type { InteractionOptions, MascotLoadout } from '../shared/types'
 import { effectColors } from '../engine/effects/colors'
 import { actor, activateCharacter, characters, currentCharacter, wardrobe } from '../characters/registry'
@@ -56,6 +56,12 @@ export function loadout(): MascotLoadout {
 export function wear(look: Look) {
   localStorage.setItem(characterKey('look'), JSON.stringify(normalizeLook(lookOf(look))))
 }
+export function clearSlot(slot: Slot) {
+  if (actor.slots.includes(slot)) wear({ ...readLook(localStorage), [slot]: actor.defaultLook[slot] })
+}
+export function clearOutfit() {
+  wear({ ...actor.defaultLook, skin: readLook(localStorage).skin })
+}
 export function save<K extends Exclude<keyof MascotLoadout, 'character'>>(
   field: K,
   value: MascotLoadout[K],
@@ -72,6 +78,7 @@ export function restoreDefaults() {
     'effects',
     'ink',
     'lastEffects',
+    'shuffle',
   ])
     localStorage.removeItem(characterKey(field))
   if (localStorage.getItem('inputStatus') !== 'disabled' || localStorage.getItem('input') === '1')
@@ -88,3 +95,15 @@ export function watchPreferences(update: () => void) {
   window.addEventListener('storage', refresh)
   return () => window.removeEventListener('storage', refresh)
 }
+
+export {
+  getFavorites,
+  toggleFavorite,
+  recordRecent,
+  getRecent,
+  getCustomPresets,
+  saveCustomPreset,
+  deleteCustomPreset,
+  exportPreset,
+  importPreset,
+} from './library'

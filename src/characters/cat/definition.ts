@@ -66,6 +66,11 @@ export const cat: CharacterDefinition = {
   render: renderMascotScene,
   tap: tapMascot,
   isActive,
+  styleMix(look) {
+    if (look.hat === 'astro' || look.hat === 'box') look.face = 'none'
+    if (look.cape === 'jetpack' && look.hat !== 'astro') look.cape = 'none'
+    if (look.hat === 'hood' || look.hat === 'frog') look.scarf = 'none'
+  },
   migrate(storage) {
     if (storage.getItem('cat.look') !== null) return
     const old = (field: string) => storage.getItem('cat.' + field) ?? storage.getItem('peach.' + field)

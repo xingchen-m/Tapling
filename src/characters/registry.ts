@@ -46,6 +46,7 @@ export interface CharacterDefinition {
   render: typeof renderMascotScene
   tap: (brain: CharacterBrain, hit: MascotHit) => void
   isActive: typeof isActive
+  styleMix?: (look: Look) => void
   migrate?: (storage: Storage) => void
 }
 

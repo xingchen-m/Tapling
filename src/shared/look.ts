@@ -22,15 +22,30 @@ export function matches(a: Look, b: Look) {
   return a.skin === b.skin && slots.every((slot) => a[slot] === b[slot])
 }
 
-export function searchPresets(items: readonly Preset[], query: string, category: string) {
-  const term = query.trim().toLocaleLowerCase()
-  return items
-    .filter(
-      (p) =>
-        (!category || category === p.category) &&
-        [p.name, p.english, p.category, p.id, String(p.rank)].some((label) =>
-          label.toLocaleLowerCase().includes(term),
-        ),
-    )
-    .sort((a, b) => a.rank - b.rank)
+export interface Library {
+  favorites: readonly string[]
+  recent: readonly string[]
+  custom: readonly Preset[]
+}
+
+export function searchPresets(items: readonly Preset[], query: string, category: string, library?: Library) {
+  const term = query
+    .trim()
+    .toLocaleLowerCase()
+    .replace(/^#(?=\d)/, '')
+  let source = items
+  if (category === 'custom') source = library?.custom ?? []
+  else if (category === 'favorites' || category === 'recent') {
+    const map = new Map([...items, ...(library?.custom ?? [])].map((item) => [item.id, item]))
+    source = (library?.[category] ?? []).flatMap((id) => map.get(id) ?? [])
+  } else if (category) source = items.filter((p) => p.category === category)
+
+  const result = source.filter((p) =>
+    [p.name, p.english, p.category, p.id, p.rank ? String(p.rank) : ''].some((label) =>
+      label.toLocaleLowerCase().includes(term),
+    ),
+  )
+  return category === 'recent' || category === 'favorites' || category === 'custom'
+    ? result
+    : result.sort((a, b) => a.rank - b.rank)
 }

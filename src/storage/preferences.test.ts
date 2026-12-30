@@ -1,7 +1,36 @@
 import { it, expect, vi, afterEach } from 'vitest'
-import { migratePreferences, readLook, wear, save, loadout, restoreDefaults, wardrobe } from './preferences'
-import { defaultLook, matches, presets, PRESET_CATEGORIES, searchPresets, slots } from '../characters/cat/presets'
-import { skins } from '../characters/registry'
+import {
+  getFavorites,
+  toggleFavorite,
+  getRecent,
+  recordRecent,
+  getCustomPresets,
+  saveCustomPreset,
+  deleteCustomPreset,
+  exportPreset,
+  importPreset,
+  clearOutfit,
+  clearSlot,
+  selectCharacter,
+  watchPreferences,
+  migratePreferences,
+  readLook,
+  wear,
+  save,
+  loadout,
+  restoreDefaults,
+  wardrobe,
+} from './preferences'
+import {
+  defaultLook,
+  matches,
+  presets,
+  PRESET_CATEGORIES,
+  searchPresets,
+  slots,
+} from '../characters/cat/presets'
+import { skins, registerCharacter, characters } from '../characters/registry'
+import { randomLook, LookHistory } from './wardrobe'
 
 function memory(values: Record<string, string> = {}) {
   const store = {
@@ -89,4 +118,131 @@ it('Top 30 精选套装数据完整且全部槽位合法', () => {
   expect(searchPresets(presets, 'astronaut', '')[0]?.id).toBe('star-astronaut')
   expect(searchPresets(presets, '16', '')[0]?.id).toBe('lucky-caishen')
   expect(searchPresets(presets, '', '国风节庆').length).toBeGreaterThanOrEqual(4)
+})
+
+it('收藏、最近和自建套装的损坏数据均安全回落', () => {
+  memory({ 'cat.favorites': '{', 'cat.recent': 'null', 'cat.customPresets': '[1,{},null]' })
+  expect(getFavorites()).toEqual([])
+  expect(getRecent()).toEqual([])
+  expect(getCustomPresets()).toEqual([])
+  expect(toggleFavorite('missing')).toBe(false)
+})
+it('收藏可取消，最近按使用顺序去重且最多 8 套，筛选保留顺序', () => {
+  const storage = memory()
+  const id = presets[3].id
+  expect(toggleFavorite(id)).toBe(true)
+  expect(JSON.parse(storage.getItem('cat.favorites')!)).toEqual([id])
+  for (const p of presets.slice(0, 10)) recordRecent(p.id)
+  recordRecent(id)
+  const library = { favorites: getFavorites(), recent: getRecent(), custom: [] }
+  expect(library.recent).toEqual([id, ...[9, 8, 7, 6, 5, 4, 2].map((i) => presets[i].id)])
+  expect(searchPresets(presets, '', 'recent', library).map((p) => p.id)).toEqual(library.recent)
+  expect(searchPresets(presets, 'rainbow', 'favorites', library)).toEqual([presets[3]])
+  expect(toggleFavorite(id)).toBe(false)
+  expect(getFavorites()).toEqual([])
+})
+it('单槽和整套清空保留皮肤，撤销逐步回退并跳过相同穿搭', () => {
+  const store = memory(),
+    history = new LookHistory()
+  const look = presets[9].look
+  wear(look)
+  history.observe(readLook(store))
+  clearSlot('hat')
+  const bare = readLook(store)
+  expect(bare).toEqual({ ...look, hat: defaultLook.hat })
+  history.observe(bare)
+  history.observe(bare)
+  clearOutfit()
+  expect(readLook(store)).toEqual({ ...defaultLook, skin: look.skin })
+  history.observe(readLook(store))
+  expect(history.undo()).toEqual(bare)
+  history.observe(bare)
+  expect(history.undo()).toEqual(look)
+  expect(history.canUndo).toBe(false)
+})
+it.each(['popular', 'mix'] as const)('%s 连续抽取 10 次不重复，固定种子也能回退', (mode) => {
+  let look = presets[0].look
+  for (let i = 0; i < 10; i++) {
+    const next = randomLook(look, mode, () => 0)
+    expect(matches(next, look)).toBe(false)
+    if (mode === 'mix') expect(next.hat).not.toBe('none')
+    else expect(presets.some((item) => matches(item.look, next))).toBe(true)
+    look = next
+  }
+})
+it('自建衣橱按 ID 覆盖和删除，分享码只传递名称与穿搭', () => {
+  memory()
+  const item = saveCustomPreset(' 我的猫 ', presets[1].look)
+  toggleFavorite(item.id)
+  recordRecent(item.id)
+  const updated = saveCustomPreset('周末', presets[9].look, item.id)
+  expect(getCustomPresets()).toEqual([updated])
+  const code = exportPreset(updated)
+  expect(JSON.parse(code)).not.toHaveProperty('id')
+  const other = importPreset(code)
+  expect(other.id).not.toBe(item.id)
+  expect(other.look).toEqual(updated.look)
+  deleteCustomPreset(item.id)
+  expect(getCustomPresets()).toEqual([other])
+  expect(getRecent()).toEqual([])
+  expect(getFavorites()).toEqual([])
+  expect(() => saveCustomPreset('', defaultLook)).toThrow()
+  expect(() => importPreset('{')).toThrow()
+  expect(() => importPreset(code.replace('"cat"', '"duck"'))).toThrow()
+})
+it('失效配件单独回落，未知字段不进入存储', () => {
+  memory({
+    'cat.customPresets': JSON.stringify([
+      {
+        id: 'user-old',
+        name: '旧搭配',
+        look: { skin: 'peach', hat: 'missing', desk: 'bad', face: 'round', unknown: 1 },
+      },
+    ]),
+  })
+  expect(getCustomPresets()[0].look).toEqual({ ...defaultLook, skin: 'peach', face: 'round' })
+})
+it('角色切换隔离衣橱、开关与穿搭，跨窗口只响应当前角色', () => {
+  const storage = memory()
+  vi.stubGlobal('window', new EventTarget())
+  const update = vi.fn()
+  const stop = watchPreferences(update)
+  const sync = (key: string) => window.dispatchEvent(Object.assign(new Event('storage'), { key }))
+  registerCharacter('duck', {
+    ...characters.cat,
+    name: '鸭子',
+    english: 'Duck',
+    skins: { yellow: { name: '小黄鸭', english: 'Yellow', backdrop: '#ffc' } },
+    slots: ['desk'],
+    wardrobe: { desk: wardrobe.desk },
+    defaultLook: { ...defaultLook, skin: 'yellow' },
+    options: { follow: true },
+    presets: [],
+    migrate: undefined,
+  })
+  try {
+    wear(presets[9].look)
+    toggleFavorite(presets[9].id)
+    sync('cat.favorites')
+    sync('cat.recent')
+    expect(update).toHaveBeenCalledTimes(2)
+    expect(selectCharacter('duck')).toBe(true)
+    expect(loadout()).toMatchObject({ character: 'duck', skin: 'yellow', follow: true, petting: false })
+    expect(getFavorites()).toEqual([])
+    save('desk', 'piano')
+    expect(JSON.parse(storage.getItem('duck.look')!).desk).toBe('piano')
+    sync('cat.look')
+    expect(update).toHaveBeenCalledTimes(2)
+    storage.setItem('app.character', 'cat')
+    sync('app.character')
+    expect(loadout()).toMatchObject(presets[9].look)
+    expect(getFavorites()).toEqual([presets[9].id])
+    stop()
+    sync('cat.look')
+    expect(update).toHaveBeenCalledTimes(3)
+  } finally {
+    selectCharacter('cat')
+    delete characters.duck
+    stop()
+  }
 })
