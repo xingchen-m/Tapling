@@ -8,8 +8,9 @@ export type MascotCape =
   | 'moon'
   | 'teal'
   | 'none'
-export type MascotCharacter = keyof typeof import('../characters/registry').characters
-export type MascotSkin = keyof typeof import('../characters/registry').actor.skins
+// 角色与皮肤 ID 由注册表校验，扩展角色不需要修改共享联合类型。
+export type MascotCharacter = string
+export type MascotSkin = string
 export type MascotEffects = 'off' | 'subtle' | 'full'
 export type MascotHat =
   | 'crown'

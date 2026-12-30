@@ -1,11 +1,12 @@
-import { actor } from '../characters/registry'
-import type { Look } from '../characters/cat/presets'
+import { actor, currentCharacter } from '../characters/registry'
+import type { Look } from '../shared/look'
 
 export type Framing = 'full' | 'hat' | 'face' | 'scarf' | 'cape' | 'desk'
 
-const still = new actor.Brain().update(0)
-const restingStill = { ...still, gesture: { look: 0, lift: 0, blink: 0 } }
-const effects = new actor.Effects()
+let owner = currentCharacter
+let still = new actor.Brain().update(0)
+let restingStill = { ...still, gesture: { look: 0, lift: 0, blink: 0 } }
+let effects = new actor.Effects()
 const cache = new Map<string, HTMLCanvasElement>()
 const MAX_CACHE = 240
 
@@ -98,6 +99,14 @@ function flushQueue() {
 
 // 缩略图按搭配和取景缓存；未缓存的屏外卡片可按 rAF 分批绘制并柔和淡入，保证切页零卡顿。
 export function thumbnail(look: Look, framing: Framing = 'full', defer = false) {
+  if (owner !== currentCharacter) {
+    owner = currentCharacter
+    pendingQueue.length = 0
+    cache.clear()
+    still = new actor.Brain().update(0)
+    restingStill = { ...still, gesture: { look: 0, lift: 0, blink: 0 } }
+    effects = new actor.Effects()
+  }
   const { effectiveLook } = normalizeForFraming(look, framing)
   const key = lookKey(effectiveLook, framing)
   const clone = document.createElement('canvas')

@@ -162,7 +162,7 @@ export function renderMascotScene(
   opts: RenderOptions,
 ): DeskHitTest {
   const pal = getPalette(opts.dark)
-  const skin = catSkins[opts.outfit?.skin ?? 'classic']
+  const skin = catSkins[(opts.outfit?.skin ?? 'classic') as keyof typeof catSkins] ?? catSkins.classic
   const effects = opts.reducedMotion ? 'off' : (opts.outfit?.effects ?? 'full')
   const { cx, cy, scale } = getTransform(width, height)
   const time = opts.time

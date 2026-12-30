@@ -718,3 +718,7 @@ button:disabled {
 .switch:disabled {
   opacity: 0.55;
 }
+
+.role-menu {
+  display: grid;
+}

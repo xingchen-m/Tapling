@@ -1,4 +1,11 @@
-import type { CatOptions } from '../characters/cat/options'
+export type PreviewMove = 'peekaboo' | 'highFive' | 'rhythm'
+export interface InteractionOptions {
+  autonomous: boolean
+  petting: boolean
+  peekaboo: boolean
+  highFive: boolean
+  follow: boolean
+}
 import type {
   MascotCape,
   MascotFace,
@@ -56,7 +63,7 @@ export interface MascotAppearance extends MascotOutfit {
   effects: MascotEffects
 }
 
-export interface MascotLoadout extends MascotAppearance, CatOptions {
+export interface MascotLoadout extends MascotAppearance, InteractionOptions {
   character: MascotCharacter
   personality: MascotPersonality
 }

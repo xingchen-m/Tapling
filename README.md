@@ -97,7 +97,7 @@ const drummer = {
 
 每套使用唯一的 `id`，按 `rank` 从小到大排列。分类请沿用已有的 `category`。皮肤 ID 见 `src/characters/cat/skins.ts`，装扮选项见 `src/shared/model.ts`，其中 `scarf` 代表颈饰。整套穿戴后可以单独更换任意部件，不影响性格和互动开关。
 
-角色注册入口在 `src/characters/registry.ts`。当前只启用猫咪，设置页的「更多角色」用于预留扩展。
+当前只启用猫咪。添加角色时参考 `src/characters/cat/definition.ts` 实现 `CharacterDefinition`，通过 `src/characters/registry.ts` 的 `registerCharacter` 注册后，角色会出现在「更多角色」里。每个角色的穿搭、收藏、最近使用和自建套装分别保存，外观主题由所有角色共享。
 
 ## 参与项目
 

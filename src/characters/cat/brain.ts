@@ -584,7 +584,7 @@ export class MascotBrain {
 }
 
 export function tapMascot(
-  brain: MascotBrain,
+  brain: Pick<MascotBrain, 'pet' | 'tapPlay' | 'poke'>,
   hit: {
     zone: 'none' | 'head' | 'body' | 'play'
     nx: number

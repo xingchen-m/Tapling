@@ -1,9 +1,10 @@
 import { invoke } from '@tauri-apps/api/core'
-import { actor, skins } from '../characters/registry'
+import { actor, currentCharacter, characters, skins } from '../characters/registry'
 import { effectColors, hearts } from '../engine/effects/colors'
-import { MASCOT_PERSONALITIES, personalities } from '../engine/behavior/personalities'
+import { MASCOT_PERSONALITIES } from '../engine/behavior/personalities'
 import type { MascotLoadout } from '../shared/types'
 import {
+  selectCharacter,
   effects,
   loadout,
   save,
@@ -18,7 +19,7 @@ import { inputSettings } from './inputSettings'
 import { startupSettings } from './startupSettings'
 import { version } from '../../src-tauri/tauri.conf.json'
 import { slots, lookOf, matches, searchPresets, type Look } from '../characters/cat/presets'
-import type { PreviewMove, CatOptions } from '../characters/cat/options'
+import type { PreviewMove, InteractionOptions } from '../shared/types'
 
 const zh: Record<string, string> = {
   // 帽子
@@ -130,7 +131,7 @@ const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.len
 function randomLook(): Look {
   if (actor.presets.length) return pick(actor.presets).look
   const look = { ...actor.defaultLook, skin: pick(skins) }
-  for (const slot of slots)
+  for (const slot of actor.slots)
     Object.assign(look, { [slot]: pick(wardrobe[slot] as readonly { id: string }[]).id })
   return look
 }
@@ -147,7 +148,8 @@ export function settingsPanel(
   refresh: () => void,
   preview: (move: PreviewMove) => void,
 ) {
-  const initial = lookOf(loadout())
+  let initial = lookOf(loadout())
+  let character = currentCharacter
   const root = document.body
   root.className = 'panel'
   const stage = element(root, 'aside', 'stage')
@@ -172,12 +174,22 @@ export function settingsPanel(
   const nav = element(root, 'nav', 'rail')
   nav.ariaLabel = t('桌宠设置', 'Tapling settings')
   const profile = element(nav, 'div', 'profile')
-  profile.innerHTML = icon('skin') + t('猫咪', 'Cat')
+  profile.innerHTML = icon('skin')
+  const display = element(profile, 'span', 'role-name')
+  const roleMenu = element(nav, 'div', 'role-menu')
+  roleMenu.hidden = true
+  for (const [id, def] of Object.entries(characters)) {
+    action(roleMenu, t(def.name, def.english), () => {
+      roleMenu.hidden = true
+      if (selectCharacter(id)) changed()
+    })
+  }
   const more = action(
     profile,
     t('更多角色', 'More characters'),
     () => {
-      notice.hidden = !notice.hidden
+      if (roleMenu.childElementCount > 1) roleMenu.hidden = !roleMenu.hidden
+      else notice.hidden = !notice.hidden
     },
     'more',
   )
@@ -193,7 +205,7 @@ export function settingsPanel(
   const tabs = new Map<Page, HTMLButtonElement>()
 
   let current: Page = 'kits'
-  let slot: Slot = 'hat'
+  let slot: Slot = actor.slots[0]
   let query = ''
   let category = ''
 
@@ -216,6 +228,10 @@ export function settingsPanel(
   }
   root.oncontextmenu = (e) => e.preventDefault()
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !roleMenu.hidden) {
+      roleMenu.hidden = true
+      return
+    }
     if (e.key === 'Escape' || (e.metaKey && e.key === 'w')) {
       if (
         e.target instanceof HTMLInputElement &&
@@ -257,6 +273,24 @@ export function settingsPanel(
     const y = content.scrollTop
     const value = loadout()
     const look = lookOf(value)
+    if (character !== currentCharacter) {
+      character = currentCharacter
+      initial = look
+      slot = actor.slots[0]
+      query = category = ''
+    }
+    display.textContent = t(actor.name, actor.english)
+    nav.querySelector('h2')!.textContent = display.textContent
+    tabs.get('outfit')!.hidden = !actor.slots.length
+    tabs.get('paw')!.hidden = !actor.interactions.some((item) => Object.hasOwn(actor.options, item.field))
+    if (current === 'paw' && tabs.get('paw')!.hidden) {
+      show('kits')
+      return
+    }
+    if (current === 'outfit' && !actor.slots.length) {
+      show('kits')
+      return
+    }
     const kit = actor.presets.find((p) => matches(p.look, look))
 
     if (kit) {
@@ -318,7 +352,8 @@ export function settingsPanel(
       return element(content, 'div', 'group')
     }
 
-    function toggle(parent: HTMLElement, name: string, description: string, field: keyof CatOptions) {
+    function toggle(parent: HTMLElement, name: string, description: string, field: keyof InteractionOptions) {
+      if (!Object.hasOwn(actor.options, field)) return
       const label = element(parent, 'label', 'row')
       const copy = element(label, 'div', '')
       element(copy, 'strong', '', name)
@@ -400,7 +435,7 @@ export function settingsPanel(
         break
       case 'outfit': {
         const segments = element(content, 'div', 'segmented')
-        for (const key of slots) {
+        for (const key of actor.slots) {
           const btn = action(segments, labels[key], () => {
             slot = key
             show('outfit')
@@ -429,7 +464,7 @@ export function settingsPanel(
       case 'traits': {
         const traits = group(t('性格气质', 'Temperament'))
         traits.classList.add('choices')
-        for (const id of personalities) {
+        for (const id of actor.personalities) {
           const name = t(zh[id] ?? id, MASCOT_PERSONALITIES[id].name)
           const button = action(traits, name, () => select('personality', id))
           button.innerHTML = icon(id, true) + name
@@ -441,44 +476,17 @@ export function settingsPanel(
           t('空闲时自主张望、玩耍或打盹。', 'Look around, play or nap when idle.'),
           'autonomous',
         )
-        const moves = group(t('招牌动作预览', 'Preview moves'))
-        moves.classList.add('choices')
-        for (const id of ['peekaboo', 'highFive', 'rhythm'] as const) {
-          const name = {
-            peekaboo: t('躲猫猫', 'Peekaboo'),
-            highFive: t('击掌', 'High five'),
-            rhythm: t('节奏拍爪', 'Drum roll'),
-          }[id]
-          action(moves, name, () => preview(id))
+        if (actor.moves.length) {
+          const moves = group(t('招牌动作预览', 'Preview moves'))
+          moves.classList.add('choices')
+          for (const move of actor.moves) action(moves, t(move.name, move.english), () => preview(move.id))
         }
         break
       }
       case 'paw': {
-        const interactions = group(t('与猫咪玩耍', 'Play with your cat'))
-        toggle(
-          interactions,
-          t('摸头互动', 'Petting'),
-          t('轻抚头顶，猫咪会眯起眼睛。', 'Stroke the head for a smile.'),
-          'petting',
-        )
-        toggle(
-          interactions,
-          t('躲猫猫', 'Peekaboo'),
-          t('光标靠近时，猫咪会藏到桌后。', 'Move close to make the cat hide.'),
-          'peekaboo',
-        )
-        toggle(
-          interactions,
-          t('击掌回应', 'High five'),
-          t('点击爪子或桌面，猫咪会亮出肉垫。', 'Click a paw or the desk for a high five.'),
-          'highFive',
-        )
-        toggle(
-          interactions,
-          t('眼神跟随', 'Eye tracking'),
-          t('视线跟随鼠标移动。', 'Follow the pointer with the eyes.'),
-          'follow',
-        )
+        const interactions = group(t('与' + actor.name + '玩耍', 'Play with ' + actor.english))
+        for (const item of actor.interactions)
+          toggle(interactions, t(item.name, item.english), t(item.description, item.hint), item.field)
         break
       }
       case 'effects': {

@@ -1,16 +1,5 @@
-import type { MascotSkin } from '../../shared/model'
-import type { MascotOutfit } from '../../shared/types'
-
-export type Look = MascotOutfit & { skin: MascotSkin }
-
-export interface Preset {
-  id: string
-  name: string
-  english: string
-  category: string
-  rank: number
-  look: Look
-}
+import type { Look, Preset } from '../../shared/look'
+export { type Look, type Preset, slots, searchPresets, matches, lookOf } from '../../shared/look'
 
 export const defaultLook: Look = {
   skin: 'classic',
@@ -20,8 +9,6 @@ export const defaultLook: Look = {
   cape: 'none',
   desk: 'wood',
 }
-
-export const slots = ['hat', 'face', 'scarf', 'cape', 'desk'] as const
 
 const make = (partial: Partial<Look>): Look => ({ ...defaultLook, ...partial })
 
@@ -274,24 +261,3 @@ export const presets: readonly Preset[] = [
     look: make({ skin: 'peach', hat: 'santa', scarf: 'plaid', cape: 'royal', desk: 'wood' }),
   },
 ]
-
-export function lookOf({ skin, hat, face, scarf, cape, desk }: Look): Look {
-  return { skin, hat, face, scarf, cape, desk }
-}
-
-export function matches(a: Look, b: Look) {
-  return a.skin === b.skin && slots.every((slot) => a[slot] === b[slot])
-}
-
-export function searchPresets(items: readonly Preset[], query: string, category: string) {
-  const term = query.trim().toLocaleLowerCase()
-  return items
-    .filter(
-      (p) =>
-        (!category || category === p.category) &&
-        [p.name, p.english, p.category, p.id, String(p.rank)].some((label) =>
-          label.toLocaleLowerCase().includes(term),
-        ),
-    )
-    .sort((a, b) => a.rank - b.rank)
-}

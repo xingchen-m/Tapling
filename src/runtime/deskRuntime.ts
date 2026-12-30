@@ -1,7 +1,11 @@
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { monitor } from '../engine/input/monitor'
-import { migratePreferences, loadout as readLoadout, watchPreferences } from '../storage/preferences'
+import {
+  migratePreferences,
+  loadout as readLoadout,
+  watchPreferences,
+} from '../storage/preferences'
 import { quickActions } from './quickActions'
 import { openSettings, english } from '../settings/ui'
 import { settingsPanel } from '../settings/settingsPanel'
@@ -27,8 +31,8 @@ function mount() {
   if (!ctx) return
 
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
-  const brain = new actor.Brain({ now: () => performance.now() / 1000, autonomous: !preview })
-  const vfx = new actor.Effects()
+  let brain = new actor.Brain({ now: () => performance.now() / 1000, autonomous: !preview })
+  let vfx = new actor.Effects()
   if (preview) settingsPanel(canvas, refresh, (move) => brain.preview(move))
 
   const theme = matchMedia('(prefers-color-scheme: dark)')
@@ -131,6 +135,18 @@ function mount() {
   }
 
   function applyLoadout(next: MascotLoadout) {
+    if (loadout && loadout.character !== next.character) {
+      brain.dispose()
+      vfx.clear()
+      brain = new actor.Brain({ now: () => performance.now() / 1000, autonomous: !preview })
+      vfx = new actor.Effects()
+      hitTest = undefined
+      pressed = null
+      dragging = false
+      hovered = null
+      petting.reset()
+      syncMotion()
+    }
     if (loadout?.effects !== next.effects) vfx.clear()
     loadout = next
     brain.configure(next)
