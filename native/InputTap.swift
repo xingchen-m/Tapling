@@ -43,6 +43,18 @@ final class Monitor {
         CGKeyCode(kVK_UpArrow): "ArrowUp", CGKeyCode(kVK_DownArrow): "ArrowDown",
         CGKeyCode(kVK_Space): "Space",
     ] : [:]
+    private var copiedAt: CGEventTimestamp = 0
+    private var pairedAt: CGEventTimestamp = 0
+    private func copier(_ code: CGKeyCode, _ event: CGEvent) -> Bool {
+        guard event.flags.contains(.maskCommand) else { return false }
+        let now = event.timestamp
+        if Int(code) == kVK_ANSI_C { copiedAt = now }
+        guard Int(code) == kVK_ANSI_V, copiedAt > 0, now &- copiedAt < 4_000_000_000 else { return false }
+        copiedAt = 0
+        let play = pairedAt > 0 && now &- pairedAt < 4_000_000_000
+        pairedAt = play ? 0 : now
+        return play
+    }
     private var lastMove: CGEventTimestamp = 0
     private var dx: Int64 = 0
     private var dy: Int64 = 0
@@ -66,7 +78,8 @@ final class Monitor {
                 emit(#"{"type":"keyUp","zone":"\#(key)"\#(label)}"#)
             } else {
                 let repeating = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
-                emit(#"{"type":"keyDown","zone":"\#(key)","repeat":\#(repeating),"combo":\#(combo)\#(label)}"#)
+                let cue = !repeating && copier(code, event) ? #","copier":true"# : ""
+                emit(#"{"type":"keyDown","zone":"\#(key)","repeat":\#(repeating),"combo":\#(combo)\#(cue)\#(label)}"#)
             }
         case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
             dx += event.getIntegerValueField(.mouseEventDeltaX)

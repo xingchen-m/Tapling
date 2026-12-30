@@ -228,7 +228,8 @@ export function paintFeedback(
   for (let n = f.stamps.length - 1; n >= 0; n--) {
     const stamp = f.stamps[n]
     const target = caps[stamp.index] ?? cap
-    const age = f.now - stamp.at
+    const age = (f.now - stamp.at) * f.settings.capSpeed / 100
+    const color = ['', '#ff90ae', '#63e3d2', '#ffce58'][f.settings.capColor]
     const fan = n === 0 ? 0 : (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 0.075
     const x = Math.max(pos.bx + 0.08, Math.min(pos.bx + width - 0.08, pos.bx + keyX(target) + fan))
     const y = pos.by + keyY(target) - 0.08 - age * 0.42 - n * 0.055
@@ -236,11 +237,12 @@ export function paintFeedback(
     c.save()
     c.globalAlpha *= alpha * Math.max(0, Math.min(1, (0.72 - age) * 3.8)) * (1 - n * 0.16)
     c.translate(x, y)
-    c.scale(scale * 0.01, scale * 0.01)
+    const zoom = scale * f.settings.capSize / 10000
+    c.scale(zoom, zoom)
     if (stamp.label === '•') {
       c.beginPath()
       c.arc(0, 0, 4.2, 0, Math.PI * 2)
-      c.fillStyle = accent
+      c.fillStyle = color || accent
       c.fill()
       c.lineWidth = 2.2
       c.strokeStyle = ink
@@ -253,7 +255,7 @@ export function paintFeedback(
       c.lineWidth = 3.6
       c.strokeStyle = ink
       c.strokeText(stamp.label, 0, 0, 20)
-      c.fillStyle = dark ? highlight : key
+      c.fillStyle = color || (dark ? highlight : key)
       c.fillText(stamp.label, 0, 0, 20)
     }
     c.restore()

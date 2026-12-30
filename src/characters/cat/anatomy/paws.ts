@@ -153,6 +153,7 @@ export function playPose(snap: MascotSnapshot, reduced: boolean) {
 export type PlayPose = NonNullable<ReturnType<typeof playPose>>
 
 type PawScene = {
+  moment?: import('../actions/moments').Moment
   skin: CatSkin
   surface: DOMMatrix
   inverseSurface: DOMMatrix
@@ -215,6 +216,12 @@ export function drawCatPaws(ctx: CanvasRenderingContext2D, scene: PawScene) {
     const palm = down
       ? targets[side]
       : { x: (left ? -0.555 : 0.456) + pose.sway * 0.06 + sign * lift * 0.05, y: edge - 0.145 - rise }
+    const m = !left && !down ? scene.moment : undefined
+    if (m?.reach) {
+      const target = local.transformPoint({ x: m.x, y: m.y })
+      palm.x += (target.x - palm.x) * m.reach
+      palm.y += (target.y - palm.y) * m.reach
+    }
     const { x, y } = palm
     const fill = new Path2D()
     let raised: Path2D | undefined
@@ -244,13 +251,13 @@ export function drawCatPaws(ctx: CanvasRenderingContext2D, scene: PawScene) {
       rim.moveTo(x - 0.12, base)
       rim.bezierCurveTo(
         x - 0.215,
-        edge - 0.302 - rise,
+        y - 0.157,
         x + 0.039,
-        edge - 0.357 - rise,
+        y - 0.212,
         x + 0.115,
-        edge - 0.169 - rise,
+        y - 0.024,
       )
-      if (lift > 0) rim.lineTo(x + 0.115 + lift * 0.013, y - 0.024 + lift * 0.31)
+      if (lift > 0) rim.lineTo(x + 0.115 + lift * 0.013, y - 0.024 + lift * 0.31 + (m?.reach ?? 0) * Math.max(0, base - y - .29))
       fill.addPath(rim)
       fill.lineTo(x + 0.128, base)
       fill.closePath()

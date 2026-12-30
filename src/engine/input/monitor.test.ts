@@ -106,6 +106,18 @@ it('首次调用失败后仍然可以重新开启', async () => {
   expect(app.status()).toBe('enabled')
 })
 
+it.each([true, false])('字母数字模式 %s 控制键帽显示', async (letters) => {
+  const app = setup({ input: '1', 'app.controls': JSON.stringify({ game: true, letters }) })
+  await Promise.resolve()
+  const { events } = app.last()
+  events.onmessage({ permission: 'granted' })
+  for (const gameKey of ['KeyF', 'KeyZ', 'Digit1', 'Digit0']) {
+    const key = { type: 'keyDown', zone: 'leftTop' }
+    events.onmessage({ ...key, gameKey })
+    expect(app.input).toHaveBeenLastCalledWith(letters ? { ...key, capX: capIndex(gameKey) } : key)
+  }
+})
+
 it.each([true, false])('全局游戏键显示 %s 时只接收允许的方向与操作键', async (game) => {
   const app = setup({ input: '1', 'app.controls': JSON.stringify({ game, movement: false }) })
   await Promise.resolve()

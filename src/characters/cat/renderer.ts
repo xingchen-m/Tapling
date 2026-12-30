@@ -23,7 +23,12 @@ import { capes, hats, neckwear } from './outfits/wardrobe'
 import { getPalette } from '../../engine/render/palette'
 import type { MascotAppearance } from '../../shared/types'
 
+import type { Moment } from './actions/moments'
+import { paintMoment } from './actions/momentArt'
+
 export interface RenderOptions {
+  moment?: Moment
+  effort?: number
   dark: boolean
   prepareHits?: boolean
   outfit?: MascotAppearance
@@ -208,7 +213,8 @@ export function renderMascotScene(
   const dragVy = opts.dragVy ?? 0
   const play = playPose(snap, !!opts.reducedMotion)
   const pose = deskPose(snap, opts, play)
-  const cat = snap.cat
+  const moment = dragActive || opts.reducedMotion ? undefined : opts.moment
+  const cat = moment?.reach ? { ...snap.cat, right: Math.max(moment.reach, snap.cat.right) } : snap.cat
   const surprise = !opts.reducedMotion && !dragActive ? snap.surprise : undefined
   if (surprise) {
     const { kind, weight, beat } = surprise
@@ -250,7 +256,7 @@ export function renderMascotScene(
   const station = board && layout(device, !!opts.reducedMotion)
   const returning = snap.pastime?.returning ? snap.pastime : undefined
   const atTable = !board && !dragActive && (!snap.pastime || !!returning)
-  if (snap.work && !dragActive) {
+  if (snap.work && !dragActive && !moment?.reach) {
     pose.tilt += snap.work.tilt
     pose.y -= snap.work.lift
     pose.lookX += snap.work.glance
@@ -296,6 +302,20 @@ export function renderMascotScene(
     pose.y -= 0.12 * Math.sin(Math.PI * cat.hide)
     pose.tilt = 0.155 + pose.tilt * 0.55
     pose.x += 0.04
+  }
+  const drive = opts.reducedMotion || dragActive ? 0 : (opts.effort ?? 0)
+  if (drive) {
+    pose.y += drive * (.054 + .018 * play.impact)
+    pose.lookY += drive * .74
+    pose.squash += drive * .036
+    pose.tilt += drive * play.side * .028
+  }
+  if (moment) {
+    pose.tilt += moment.tilt
+    pose.y += moment.nod
+    pose.leftEye *= 1 - moment.blink
+    pose.rightEye *= 1 - moment.blink
+    if (moment.kind === 'question') pose.lookX += moment.amount * .75
   }
   const squash = snap.squash * 0.16 + pose.squash
   const bounceY = opts.reducedMotion ? rest * 0.045 : idle * 0.016 + rest * (0.045 - inhale * 0.027)
@@ -388,6 +408,9 @@ export function renderMascotScene(
     skin,
     outfit?.face ?? 'none',
     surprise?.kind === 'shades' ? surprise.weight * 0.139 : 0,
+    moment?.mouth,
+    drive,
+    moment?.kind === 'wipe' ? moment.amount : 0,
   )
   ctx.restore()
 
@@ -412,7 +435,7 @@ export function renderMascotScene(
     ctx.restore()
   }
   const props = pastime && paws && drawPastime(ctx, pastime, paws)
-  const arms = paws && deskArms(paws, shoulders, bounceY, cat, !!hat)
+  const arms = paws && deskArms(paws, shoulders, bounceY, cat, !!hat, moment)
   const objects = away >= 0.5 ? props : undefined
   const front = away === 0 ? toy : new Path2D()
   if (objects) {
@@ -454,6 +477,7 @@ export function renderMascotScene(
       torso: shoulders.translate(0, bounceY),
       hat: !!hat,
       pose: cat,
+      moment,
       skin,
       resting: !!snap.gesture || rest > 0.5,
       play,
@@ -477,6 +501,7 @@ export function renderMascotScene(
   if (surprise) drawSurprise(ctx, surprise)
   if (board && station && !dragActive && !pastime)
     paintFeedback(ctx, board, device, station, effects, snap.comboHeat)
+  if (moment) paintMoment(ctx, moment, shoulders.translate(0, bounceY))
   if (effects !== 'off') vfx.renderFront(ctx, pal, opts.dark, opts.outfit?.ink ?? 'classic')
   ctx.restore()
 

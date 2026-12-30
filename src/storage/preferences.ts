@@ -107,6 +107,8 @@ export function restoreDefaults() {
   localStorage.removeItem('app.location')
   localStorage.removeItem('app.display')
   localStorage.removeItem(controlsKey)
+  localStorage.removeItem('app.hideKey')
+  localStorage.removeItem('app.dayCount')
   localStorage.removeItem('app.theme')
   localStorage.removeItem('app.performance')
   if (localStorage.getItem('inputStatus') !== 'disabled' || localStorage.getItem('input') === '1')

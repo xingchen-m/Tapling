@@ -147,11 +147,25 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         ("interactive", "显示并互动"),
         ("work", "工作模式 · 鼠标穿透"),
         ("pause", "勿扰 / 恢复"),
+        ("favorite", "下一套收藏"),
         ("random", "随机换装"),
         ("reset", "回到右下角"),
         ("quit", "退出 Tapling"),
     ] {
-        if matches!(id, "interactive" | "random" | "quit") {
+        if id == "favorite" {
+            let modes = tauri::menu::Submenu::new(app, "键帽显示模式", true)?;
+            for (key, name) in [
+                ("dots", "隐私模式"),
+                ("game", "游戏模式"),
+                ("letters", "打字模式"),
+            ] {
+                if key != "letters" || cfg!(windows) {
+                    modes.append(&MenuItem::with_id(app, key, name, true, None::<&str>)?)?;
+                }
+            }
+            menu.append(&modes)?;
+        }
+        if matches!(id, "interactive" | "favorite" | "quit") {
             menu.append(&PredefinedMenuItem::separator(app)?)?;
         }
         menu.append(&MenuItem::with_id(app, id, label, true, None::<&str>)?)?;

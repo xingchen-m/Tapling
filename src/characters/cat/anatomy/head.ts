@@ -101,6 +101,9 @@ export function drawCatFace(
   skin: CatSkin,
   face: MascotFace,
   slide = 0,
+  yawn = 0,
+  drive = 0,
+  exhale = 0,
 ) {
   const parts = (art ??= shapes())
   // 趴着时五官贴近桌沿，戴颈饰或缩肩时抬到领口上方，嘴角仍能看清。
@@ -113,12 +116,43 @@ export function drawCatFace(
   ctx.fillStyle = skin.blushColor ?? '#fbe1e5'
   if (skin.blush && !striking) oval(ctx, -0.385, 0.038, 0.078, 0.051, 0.21)
   if (skin.blush && !striking) oval(ctx, 0.387, 0.03, 0.08, 0.052, -0.17)
+  if (drive || exhale) {
+    ctx.save()
+    ctx.globalAlpha *= Math.min(1, drive * .86 + exhale * .48)
+    ctx.fillStyle = '#ff8992'
+    for (const side of [-1, 1]) oval(ctx, side * .36, .052, .084, .041, -side * .16)
+    ctx.restore()
+  }
   ctx.fillStyle = ctx.strokeStyle = skin.eyes
   ctx.lineWidth = skin.line + 0.008
   ctx.lineCap = ctx.lineJoin = 'round'
+  // A single contour keeps the mouth solid while the smile opens and relaxes.
   ctx.save()
-  ctx.scale(0.78, 0.84)
-  ctx.stroke(parts.smile)
+  const openMouth = Math.min(1, drive + exhale + yawn)
+  ctx.scale(.78, .84)
+  if (!openMouth) ctx.stroke(parts.smile)
+  else {
+    const w = .124 - .016 * drive - .084 * exhale - .06 * yawn
+    const h = .154 * drive + .099 * exhale + .17 * yawn
+    const curl = 1 - openMouth
+    ctx.lineWidth *= 1 - .41 * openMouth
+    ctx.beginPath()
+    ctx.moveTo(-w, -.01 * curl)
+    ctx.quadraticCurveTo(-w * .78, .06 * curl, -w * .25, .003 * curl)
+    ctx.quadraticCurveTo(-w * .1, -.015 * curl, 0, 0)
+    ctx.quadraticCurveTo(w * .39, .075 * curl, w, 0)
+    if (openMouth > .2) {
+      const cheek = w * (curl + .88 * (exhale + yawn))
+      ctx.bezierCurveTo(cheek, h, -cheek, h, -w, -.01 * curl)
+      ctx.fill()
+    }
+    ctx.stroke()
+    if (drive + yawn > .42) {
+      ctx.clip()
+      ctx.fillStyle = '#ffa3ac'
+      oval(ctx, 0, h * .59, w * .46, h * .21)
+    }
+  }
   ctx.restore()
   for (const side of [-1, 1]) {
     const open = side < 0 ? pose.leftEye : pose.rightEye
@@ -128,7 +162,18 @@ export function drawCatFace(
       ctx.shadowColor = skin.eyeGlow
       ctx.shadowBlur = 8
     }
-    if (expr === 'happy') ctx.stroke(parts.happy)
+    if (drive > 0 && open > .15) {
+      // Bright eyes and raised outer corners, without an angry frown.
+      ctx.rotate(-side * drive * .2)
+      const r = .049 + .026 * drive
+      const h = Math.max(.012, r * open * blink)
+      oval(ctx, 0, 0, r, h)
+      if (h > .032) {
+        ctx.fillStyle = '#fffaf0'
+        oval(ctx, -.018, -.018, .021 * drive)
+        oval(ctx, .023, .016, .01 * drive)
+      }
+    } else if (expr === 'happy') ctx.stroke(parts.happy)
     else if (expr === 'sleep' || open < 0.15) ctx.stroke(parts.sleeping)
     else if (expr === 'dizzy') {
       ctx.rotate(time * side * 5)

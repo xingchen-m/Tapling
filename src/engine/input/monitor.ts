@@ -54,7 +54,7 @@ export function monitor(input: (event: MascotInputEvent) => void) {
       }
       if (!connected) return
       if (event.type === 'keyDown' || event.type === 'keyUp') {
-        // 试玩的键位索引不能从全局通道透传。只接收双方约定的九个游戏键。
+        // 试玩的键位索引不能从全局通道透传。按显示模式校验键名。
         const gameKey = event.gameKey
         delete event.gameKey
         delete event.capX
@@ -62,7 +62,8 @@ export function monitor(input: (event: MascotInputEvent) => void) {
           options.keyboard &&
           options.game &&
           gameKey &&
-          /^(Key[WASD]|Arrow(Left|Right|Up|Down)|Space)$/.test(gameKey)
+          (/^(Key[WASD]|Arrow(Left|Right|Up|Down)|Space)$/.test(gameKey) ||
+            (options.letters && /^(Key[A-Z]|Digit[0-9])$/.test(gameKey)))
         )
           event.capX = capIndex(gameKey)
       }
@@ -79,6 +80,7 @@ export function monitor(input: (event: MascotInputEvent) => void) {
           keyboard: options.keyboard,
           mouse: options.mouse,
           scroll: options.mouse && options.scroll,
+          letters: options.letters && options.game && options.keyboard,
           game: options.game && options.keyboard,
           movement: options.mouse && options.movement,
         })
@@ -108,6 +110,7 @@ export function monitor(input: (event: MascotInputEvent) => void) {
         options.keyboard !== previous.keyboard ||
         options.mouse !== previous.mouse ||
         (options.mouse && options.scroll) !== (previous.mouse && previous.scroll) ||
+        options.letters !== previous.letters ||
         (options.game && options.keyboard) !== (previous.game && previous.keyboard) ||
         (options.mouse && options.movement) !== (previous.mouse && previous.movement)
       ) {

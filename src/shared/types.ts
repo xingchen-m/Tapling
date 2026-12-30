@@ -41,7 +41,7 @@ export type KeyZone =
 export type MouseButton = 'left' | 'right' | 'middle'
 
 export type MascotInputEvent =
-  | { type: 'keyDown'; zone: KeyZone; capX?: number; repeat?: boolean; combo?: boolean }
+  | { type: 'keyDown'; zone: KeyZone; capX?: number; repeat?: boolean; combo?: boolean; copier?: boolean }
   | { type: 'keyUp'; zone?: KeyZone; capX?: number }
   | { type: 'mod'; active: boolean }
   | { type: 'mouseMove'; nx: number; ny: number }

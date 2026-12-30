@@ -131,6 +131,7 @@ async fn monitor(
     enabled: bool,
     request: bool,
     game: bool,
+    letters: bool,
     keyboard: bool,
     mouse: bool,
     scroll: bool,
@@ -164,6 +165,9 @@ async fn monitor(
     }
     if game {
         command.arg("--game");
+        if cfg!(windows) && keyboard && letters {
+            command.arg("--letters");
+        }
     }
     if movement {
         command.arg("--movement");
@@ -208,8 +212,56 @@ fn open_panel(app: tauri::AppHandle) {
         }
     });
 }
+#[tauri::command]
+async fn set_hide_key(app: tauri::AppHandle, key: String) -> Result<(), String> {
+    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+    let shortcuts = app.global_shortcut();
+    if !matches!(
+        key.as_str(),
+        "" | "Ctrl+Alt+H" | "Ctrl+Alt+J" | "Ctrl+Alt+P"
+    ) {
+        return Err("Unsupported shortcut".into());
+    }
+    shortcuts.unregister_all().map_err(|e| e.to_string())?;
+    if !key.is_empty() {
+        shortcuts
+            .on_shortcut(key.as_str(), |app, _, event| {
+                if event.state == ShortcutState::Pressed {
+                    display::send(app, "pause");
+                }
+            })
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn motion_check() -> bool {
+    std::env::args_os().any(|arg| arg == "--motion-check")
+}
+
+#[tauri::command]
+fn save_motion_check(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), String> {
+    if !motion_check() {
+        return Err("Motion check is not running".into());
+    }
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected PNG".into());
+    };
+    if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.len() > 5_000_000 {
+        return Err("Invalid frame sheet".into());
+    }
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("motion-check.png"), bytes).map_err(|e| e.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(Monitor::default())
         .manage(display::Desktop::default())
         .manage(display::PetTop::default())
@@ -236,6 +288,9 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             position,
+            set_hide_key,
+            motion_check,
+            save_motion_check,
             display::connect_display,
             display::configure_display,
             display::settle,

@@ -1,4 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
+import { companionOptions } from './companion'
+import { dayCount } from '../runtime/rhythm'
+import { controlsKey } from '../storage/controls'
 import { closetDialog } from './closet'
 import { LookHistory, randomLook } from '../storage/wardrobe'
 import { actor, currentCharacter, characters, skins } from '../characters/registry'
@@ -875,6 +878,7 @@ export function settingsPanel(
         element(content, 'p', 'hint', hints[selected])
         element(content, 'h2', '', t('启动', 'Startup'))
         showStartup(content)
+        companionOptions(content)
         const actions = group(t('桌宠', 'Companion'))
         action(actions, t('回到右下角', 'Move to bottom right'), () => void invoke('position')).prepend(
           svg('reset'),
@@ -901,8 +905,8 @@ export function settingsPanel(
           'p',
           'hint',
           t(
-            '一只会陪你敲键盘的桌面猫咪。所有设置保存在本机。项目采用 MIT 许可证。',
-            'A desktop cat that types along with you. Preferences stay on your device. Licensed under MIT.',
+            '快打时猫咪会前倾、亮眼、脸红，停手后闭眼擦汗。优化了抬爪和放松时的过渡。所有设置保存在本机。项目采用 MIT 许可证。',
+            'Rapid typing now brings bright eyes, rosy cheeks and a forward lean, followed by a gentle wipe. Preferences stay on your device. Licensed under MIT.',
           ),
         )
         break
@@ -917,6 +921,16 @@ export function settingsPanel(
   }
 
   show(current)
+  window.addEventListener('storage', event => {
+    if (event.key === controlsKey && current === 'input') {
+      stopTrial?.()
+      configureDevices()
+    }
+    if (event.key === 'app.dayCount') {
+      const total = content.querySelector('[data-daily]')
+      if (total) total.textContent = t('今日敲击 ', 'Today · ') + dayCount().toLocaleString() + t(' 次 · 仅在本机记录次数', ' keys · Local count only')
+    }
+  })
   watchPreferences(render)
 }
 

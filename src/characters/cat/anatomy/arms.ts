@@ -5,6 +5,8 @@ import type { MascotSnapshot } from '../brain'
 import { bareCheek, cappedCheek, rightCheek } from './cheeks'
 import { fillLimb, limbCoat, tintPaw, type LimbCoat } from './coat'
 
+import type { Moment } from '../actions/moments'
+
 type Paw = Point & { press: number; keyboard?: boolean; grip?: MascotSnapshot['pastime'] }
 export type DeskPaws = { left: Paw; right: Paw }
 
@@ -212,7 +214,7 @@ function alignWrist(control: Point, wrist: Point, tip: Point) {
 const shoulderInset = 0.052
 const maxOverlap = 0.028
 
-function shapeArm(body: Torso, paw: Paw, side: number, raise: number) {
+function shapeArm(body: Torso, paw: Paw, side: number, raise: number, moment?: Moment) {
   const free = 1 - (paw.grip?.amount ?? 0)
   const rx = 0.153 + 0.012 * paw.press
   const ry = 0.131 - 0.014 * paw.press
@@ -222,7 +224,25 @@ function shapeArm(body: Torso, paw: Paw, side: number, raise: number) {
   const palm = point(paw.x, paw.y + 0.009 - 0.024 * paw.press + body.hide * 0.58)
   let frame: Frame
   if (lift > 0) {
+    const origin = moment?.reach ? { ...palm } : undefined
     frame = liftFrame(body, side, palm, rx, ry, lift)
+    // Move the wrist and paw together, leaving both shoulder anchors in place.
+    if (origin && moment?.reach) {
+      // The wave's intermediate wrist points outwards. Follow one arc instead
+      // of detouring to that pose before reaching the forehead.
+      const w = moment.reach
+      const { a, b, c, d, e, f } = body.pose
+      const arc = Math.sin(w * Math.PI)
+      const dx = mix(origin.x, a * moment.x + c * (moment.y + body.bounce) + e, w) + .21 * arc - frame.palm.x
+      const dy = mix(origin.y, b * moment.x + d * (moment.y + body.bounce) + f, w) - .045 * arc - frame.palm.y
+      for (let i = 1; i < 12; i++) {
+        const k = i === 1 || i === 11 ? .32 : 1
+        frame.path[i].x += dx * k
+        frame.path[i].y += dy * k
+      }
+      frame.palm.x += dx
+      frame.palm.y += dy
+    }
     const p = frame.path
     alignWrist(p[2], p[3], p[4])
     alignWrist(p[10], p[9], p[8])
@@ -268,11 +288,12 @@ export function deskArms(
   bounce: number,
   cat?: MascotSnapshot['cat'],
   hat = false,
+  moment?: Moment,
 ) {
   const body = { pose: shoulders, bounce, hat, hide: cat?.hide ?? 0, sway: cat?.sway ?? 0 }
   return {
     left: shapeArm(body, paws.left, -1, cat?.left ?? 0),
-    right: shapeArm(body, paws.right, 1, cat?.right ?? 0),
+    right: shapeArm(body, paws.right, 1, cat?.right ?? 0, moment),
   }
 }
 

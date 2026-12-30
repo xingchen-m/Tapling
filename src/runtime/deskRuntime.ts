@@ -1,3 +1,5 @@
+import { Moments } from '../characters/cat/actions/moments'
+import { Rhythm, restNote, tally } from './rhythm'
 import { display } from '../storage/display'
 import { mountDisplay } from './display'
 import { isComputer } from '../characters/cat/desktop/computer'
@@ -21,7 +23,7 @@ import { PettingGesture } from '../engine/input/petting'
 import { createBlinkState, stepBlink, FrameClock } from '../engine/animation/frameLoop'
 import type { MascotInputEvent, MascotLoadout } from '../shared/types'
 
-function mount() {
+async function mount() {
   migratePreferences(localStorage)
   const preview = (() => {
     try {
@@ -30,14 +32,25 @@ function mount() {
       return new URLSearchParams(location.search).has('settings')
     }
   })()
+  const checking = !preview && await invoke<boolean>('motion_check').catch(() => false)
   document.documentElement.lang = english ? 'en' : 'zh-CN'
   const canvas = document.createElement('canvas')
   if (!preview) document.body.append(canvas)
   const ctx = canvas.getContext('2d')
   if (!ctx) return
 
+  let greeted = ''
+  const moments = new Moments(checking ? {
+    now: () => new Date(2026, 0, 1, 23, 30),
+    lastGreeting: () => greeted,
+    greet: day => { greeted = day },
+  } : undefined)
+  let testClock = 0
+  let testIdle = 0
+  let rhythm = new Rhythm()
+  let restUntil = 0
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
-  let brain = new actor.Brain({ now: () => performance.now() / 1000, autonomous: !preview })
+  let brain = new actor.Brain({ now: () => performance.now() / 1000, autonomous: !preview && !checking })
   let vfx = new actor.Effects()
   let dark = false
   let profile = getPerformanceProfile()
@@ -55,7 +68,9 @@ function mount() {
         if (trialActive) dispatchInput(event)
       },
       stop() {
+        moments.reset()
         trialActive = false
+        rhythm = new Rhythm()
         brain.releaseInput()
         vfx.clear()
         refresh()
@@ -94,6 +109,7 @@ function mount() {
   let reduced = motion.matches
   function syncMotion() {
     reduced = motion.matches
+    if (reduced || document.hidden) moments.reset()
     if (reduced) vfx.clear()
     brain.setMotionEnabled(!reduced && !document.hidden && !pressed)
   }
@@ -126,6 +142,7 @@ function mount() {
       dragging ||
       !!pressed ||
       brain.active ||
+      moments.moving ||
       (brain.idleSeconds < 90 && loadout?.effects !== 'off' && vfx.hasActive())
     return 1000 / (active || now < boostUntil ? 60 : idleFps(profile, brain.idleSeconds))
   }
@@ -143,8 +160,18 @@ function mount() {
     if (effectsEnabled && emitted.length) vfx.ingest(emitted, loadout.effects)
     if (vfx.hasActive()) vfx.update(dt)
     vfx.react(snap, loadout, reduced)
-    hitTest = actor.render(ctx, width, height, snap, vfx, {
+    const controls = loadout.controls
+    const busy = !!(dragging || pressed || snap.touch || snap.surprise || snap.pastime || snap.gesture || snap.activity || snap.cat.hide)
+    const moment = effectsEnabled && controls && (controls.moments || controls.burst)
+      ? moments.frame(now + testClock, testIdle || snap.idleSeconds, snap.expression === 'sleep' || testIdle > 115,
+          busy, preview || (checking && !testClock), controls.moments)
+      : undefined
+    const scene = testIdle > 115 ? { ...snap, expression: 'sleep' as const, idleSeconds: testIdle } : snap
+    hitTest = actor.render(ctx, width, height, scene, vfx, {
       dark,
+      moment,
+      effort: effectsEnabled && controls?.burst && !busy
+        ? rhythm.effort(now) * (moment?.kind === 'wipe' ? 1 - moment.amount : 1) : 0,
       prepareHits: !pressed && !!hovered && prepareHits(profile, performance.now() - now),
       outfit: loadout,
       follow: loadout.follow,
@@ -157,6 +184,9 @@ function mount() {
       lookX: hovered ? lookX : undefined,
       lookY: hovered ? lookY : undefined,
     })
+    if (effectsEnabled && loadout.controls?.burst) rhythm.paint(ctx, width, height, now, loadout.controls.combo)
+    if (!preview && loadout.controls?.hourly && now < restUntil)
+      restNote(ctx, width, height, english ? 'Stretch & hydrate' : '伸个懒腰，喝口水吧')
     // 光标静止时，呼吸、歪头或键鼠动作仍可能移走身体。
     if (!pressed && hovered && interactive && hitTest(hovered.x, hovered.y).zone === 'none') onPointerLeave()
   }
@@ -183,6 +213,15 @@ function mount() {
     if (motion.matches !== reduced) syncMotion()
     const sleeping = brain.idleSeconds >= 90
     if (!brain.onInput(event)) return
+    if (event.type === 'mouseDown') moments.reset()
+    if (event.type === 'keyDown' && event.zone !== 'mod' && !event.repeat && loadout?.controls?.keyboard) {
+      const { moments: daily, burst } = loadout.controls
+      if (!reduced && loadout.effects !== 'off' && (daily || burst)) {
+        moments.key(performance.now() + testClock, daily && event.zone === 'backspace', daily && !!event.copier, burst)
+      }
+      if (!preview && !checking && loadout.controls.countKeys) tally()
+      if (loadout.controls.burst && !reduced && loadout.effects !== 'off') rhythm.tap(performance.now())
+    }
     if (sleeping) vfx.clear()
     wakeFrame()
   }
@@ -339,6 +378,7 @@ function mount() {
   function dispose() {
     if (disposed) return
     disposed = true
+    clearInterval(hourTimer)
     onWindowBlur()
     stopFrame()
     onPointerLeave()
@@ -375,18 +415,26 @@ function mount() {
     syncProfile()
     syncTheme()
     const next = readLoadout()
+    if (checking) {
+      next.desk = 'computer'
+      next.effects = 'full'
+      if (next.controls) Object.assign(next.controls, { keyboard: true, burst: true, moments: true })
+    }
     if (trialActive && !isComputer(next.desk)) next.desk = 'computer'
     // 电脑桌镜像只交换左右爪与设备，保留键帽文字和键位顺序。
     const flip = display().flip
     const computer = isComputer(next.desk)
     canvas.style.transform = flip && !computer ? 'scaleX(-1)' : ''
     if (flip && computer && next.controls) next.controls.right = !next.controls.right
+    if (next.controls?.moments !== loadout?.controls?.moments || next.controls?.burst !== loadout?.controls?.burst ||
+        !next.controls?.keyboard || next.effects === 'off') moments.reset()
+    if (!next.controls?.burst || next.effects === 'off') rhythm = new Rhythm()
     applyLoadout(next)
     draw(performance.now())
   }
   const bubble = preview ? undefined : quickActions(refresh)
-  const stopInput = preview ? undefined : monitor(dispatchInput)
-  const stopDisplay = preview
+  const stopInput = preview || checking ? undefined : monitor(dispatchInput)
+  const stopDisplay = preview || checking
     ? undefined
     : mountDisplay(
         canvas,
@@ -394,6 +442,9 @@ function mount() {
           hidden = paused
           stopInput?.pause(paused || document.hidden)
           if (paused) {
+            rhythm = new Rhythm()
+            moments.reset()
+            restUntil = 0
             stopFrame()
             brain.releaseInput()
             vfx.clear()
@@ -401,6 +452,16 @@ function mount() {
         },
         refresh,
       )
+  let lastHour = new Date().getHours()
+  const hourTimer = preview ? undefined : window.setInterval(() => {
+    const date = new Date()
+    const changed = lastHour !== date.getHours()
+    lastHour = date.getHours()
+    if (changed && date.getMinutes() === 0 && loadout?.controls?.hourly && !hidden && !document.hidden) {
+      restUntil = performance.now() + 4500
+      wakeFrame()
+    }
+  }, 15000)
   const stopWatching = watchPreferences(refresh, syncProfile)
   refresh()
   window.addEventListener('resize', resize)
@@ -418,7 +479,14 @@ function mount() {
   canvas.addEventListener('dblclick', onDoubleClick)
   canvas.addEventListener('contextmenu', onContextMenu)
 
+  if (checking) await invoke('configure_display', { mode: 'interactive', top: true, size: 100 })
   resize()
+  if (checking) void import('./motionCheck').then(({ motionCheck }) => motionCheck(canvas, dispatchInput, idle => {
+    testClock += 300000
+    testIdle = idle
+    moments.reset()
+    wakeFrame()
+  }))
   if (preview) void invoke('focus_window').catch(() => {})
   queueFrame()
 }

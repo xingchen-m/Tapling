@@ -32,7 +32,7 @@ export class Computer {
   private effects = true
 
   configure(options: Controls) {
-    if (this.settings.game !== options.game || !options.keyboard) this.clearEffects()
+    if (this.settings.game !== options.game || this.settings.letters !== options.letters || !options.keyboard) this.clearEffects()
     else if (!options.bubbles) this.clearStamps()
     this.settings = options
   }
@@ -129,7 +129,7 @@ export class Computer {
     const stamps: Stamp[] = []
     for (let n = 1; n <= this.stamps.length; n++) {
       const stamp = this.stamps[(this.cursor + this.stamps.length - n) % this.stamps.length]
-      if (now - stamp.at < 0.72) stamps.push({ ...stamp })
+      if (now - stamp.at < 72 / this.settings.capSpeed) stamps.push({ ...stamp })
     }
     let pressed = this.buttons
     for (let i = 0; i < 3; i++) if (now - this.clicked[i] < 0.085) pressed |= 1 << i

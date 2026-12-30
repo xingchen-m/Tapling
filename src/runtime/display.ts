@@ -1,6 +1,7 @@
 import { Channel, invoke, isTauri } from '@tauri-apps/api/core'
 import { display, displayKey, setDisplay } from '../storage/display'
-import { wear, loadout, recordRecent } from '../storage/preferences'
+import { changeControls, controlsKey } from '../storage/controls'
+import { getFavorites, getCustomPresets, wear, loadout, recordRecent } from '../storage/preferences'
 import { randomLook } from '../storage/wardrobe'
 import { matches } from '../shared/look'
 import { actor } from '../characters/registry'
@@ -70,13 +71,26 @@ export function mountDisplay(
   }
   function changed(e: StorageEvent) {
     if (!e.key || e.key === displayKey) sync()
+    if (e.key === 'app.hideKey' && !e.newValue) void invoke('set_hide_key', { key: '' })
   }
+  let restoreMode: 'interactive' | 'work' = 'interactive'
   const events = new Channel<string>()
   events.onmessage = (command) => {
     if (disposed) return
     if (command === 'moved') {
       clearTimeout(moved)
       moved = window.setTimeout(settle, 280)
+    } else if (['dots', 'game', 'letters'].includes(command)) {
+      changeControls({ game: command !== 'dots', letters: command === 'letters' })
+      window.dispatchEvent(new StorageEvent('storage', { key: controlsKey }))
+    } else if (command === 'favorite') {
+      const custom = getCustomPresets()
+      const all = [...custom, ...actor.presets]
+      const list = getFavorites(custom).flatMap(id => all.filter(item => item.id === id))
+      if (!list.length) return void invoke('settings')
+      const current = loadout()
+      wear(list[(list.findIndex(item => matches(item.look, current)) + 1) % list.length].look)
+      refresh()
     } else if (command === 'random') {
       const look = randomLook(loadout())
       wear(look)
@@ -84,7 +98,8 @@ export function mountDisplay(
       if (item) recordRecent(item.id)
       refresh()
     } else if (command === 'pause') {
-      setDisplay({ mode: options.mode === 'hidden' ? 'interactive' : 'hidden' })
+      if (options.mode !== 'hidden') restoreMode = options.mode
+      setDisplay({ mode: options.mode === 'hidden' ? restoreMode : 'hidden' })
       sync()
     } else if (command === 'interactive' || command === 'work') {
       setDisplay({ mode: command })
@@ -93,6 +108,8 @@ export function mountDisplay(
   }
   window.addEventListener('storage', changed)
   void invoke('connect_display', { events })
+  const key = localStorage.getItem('app.hideKey')
+  if (key) void invoke('set_hide_key', { key }).catch(() => localStorage.removeItem('app.hideKey'))
   sync()
   return () => {
     disposed = true

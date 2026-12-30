@@ -46,9 +46,31 @@ export function feedbackSettings(parent: HTMLElement, refresh: () => void) {
       ['sparks', t('拍击火花', 'Tap sparks')],
       ['ring', t('鼠标点击光环', 'Click rings')],
       ['combo', t('连击增强', 'Combo boost')],
+      ['burst', t('速打彩蛋', 'Typing bursts')],
+      ['moments', t('日常彩蛋', 'Little moments')],
     ],
     refresh,
   )
+  element(parent, 'p', 'hint', t('速打彩蛋包括火苗和停手擦汗。日常彩蛋包括挥爪、退格歪头、复印机、哈欠和梦境。', 'Typing bursts include a cooldown wipe. Little moments include greetings, head tilts, a copier, yawns and dreams.'))
+  const controls = readControls()
+  element(parent, 'h2', '', t('浮动键帽样式', 'Floating keycaps'))
+  const colors = element(parent, 'div', 'segmented')
+  for (const [i, label] of [t('随主题', 'Auto'), t('樱粉', 'Rose'), t('薄荷', 'Mint'), t('琥珀', 'Amber')].entries()) {
+    const button = element(colors, 'button', '', label)
+    button.setAttribute('aria-pressed', String(i === controls.capColor))
+    button.onclick = () => {
+      changeControls({ capColor: i })
+      for (const other of colors.children) other.setAttribute('aria-pressed', String(other === button))
+      refresh()
+    }
+  }
+  const box = element(parent, 'div', 'group')
+  for (const field of ['capSize', 'capSpeed'] as const) {
+    slider(box, field === 'capSize' ? t('字号', 'Size') : t('飘动速度', 'Speed'), 75, 150, controls[field], value => {
+      changeControls({ [field]: value })
+      refresh()
+    })
+  }
 }
 
 export function devices(parent: HTMLElement, refresh: () => void, trial: Trial, equip: () => void) {
@@ -141,24 +163,44 @@ export function devices(parent: HTMLElement, refresh: () => void, trial: Trial, 
   const config = element(parent, 'section', '')
   const controls = readControls()
   element(config, 'h2', '', t('键盘', 'Keyboard'))
-  const keys = switches(
+  switches(
     config,
     [
       ['keyboard', t('键盘响应', 'Keyboard response')],
       ['depress', t('键帽按压', 'Depress keys')],
-      ['game', t('游戏键显示', 'Show game keys')],
     ],
     refresh,
   )
-  element(
-    keys,
-    'p',
-    'hint inset',
-    t(
-      '默认仅显示分区。开启后，其他应用中按下的 WASD、方向键和空格会出现在屏幕上。',
-      'Private by default. When enabled, WASD, arrows and Space in other apps will appear on screen.',
-    ),
-  )
+  const title = t('键帽显示模式', 'Keycap mode')
+  element(config, 'h2', '', title)
+  const tabs = element(config, 'div', 'segmented')
+  tabs.setAttribute('role', 'group')
+  tabs.setAttribute('aria-label', title)
+  const hint = element(config, 'p', 'hint')
+  hint.setAttribute('aria-live', 'polite')
+  const windows = navigator.userAgent.includes('Windows')
+  const modes = [
+    ['dots', t('隐私模式', 'Privacy'), t('仅显示圆点，隐藏具体按键。', 'Show dots instead of key names.')],
+    ['game', t('游戏模式', 'Gaming'), t('显示 WASD、方向键和空格，其余按键显示为圆点。', 'Show WASD, arrows and Space. Other keys appear as dots.')],
+    ['letters', t('打字模式', 'Typing'), t('显示字母、数字、方向键和空格。输入密码或共享屏幕前，请切回隐私模式。', 'Show letters, digits, arrows and Space. Switch to Privacy before entering passwords or sharing your screen.')],
+  ] as const
+  function selectMode(active: string) {
+    for (const button of tabs.querySelectorAll('button'))
+      button.setAttribute('aria-pressed', String(button.value === active))
+    hint.textContent = modes.find(([id]) => id === active)?.[2] ?? ''
+  }
+  for (const [id, label] of modes) {
+    if (!windows && id === 'letters') continue
+    const button = element(tabs, 'button', '', label)
+    button.type = 'button'
+    button.value = id
+    button.onclick = () => {
+      changeControls({ game: id !== 'dots', letters: id === 'letters' })
+      selectMode(id)
+      refresh()
+    }
+  }
+  selectMode(windows && controls.letters ? 'letters' : controls.game ? 'game' : 'dots')
   element(config, 'h2', '', t('鼠标', 'Mouse'))
   const mouse = switches(
     config,

@@ -6,15 +6,23 @@ export const controlDefaults = {
   depress: true,
   right: false,
   game: false,
+  letters: false,
   bubbles: true,
   ripple: true,
   ring: true,
   sparks: true,
   combo: true,
   travel: 75,
+  capSize: 100,
+  capSpeed: 100,
+  capColor: 0,
+  burst: true,
+  moments: true,
+  hourly: false,
+  countKeys: false,
 }
 export type Controls = typeof controlDefaults
-export type ControlSwitch = Exclude<keyof Controls, 'travel'>
+export type ControlSwitch = { [K in keyof Controls]: Controls[K] extends boolean ? K : never }[keyof Controls]
 export const controlsKey = 'app.controls'
 
 export function readControls(): Controls {
@@ -22,7 +30,10 @@ export function readControls(): Controls {
   try {
     const data = JSON.parse(localStorage.getItem(controlsKey) ?? '{}')
     for (const field of Object.keys(value) as (keyof Controls)[]) {
-      if (field === 'travel') {
+      if (field === 'capSize' || field === 'capSpeed' || field === 'capColor') {
+        const [min, max] = field === 'capColor' ? [0, 3] : [75, 150]
+        if (Number.isInteger(data[field])) value[field] = Math.min(max, Math.max(min, data[field]))
+      } else if (field === 'travel') {
         if (Number.isFinite(data.travel)) value.travel = Math.min(100, Math.max(0, data.travel))
       } else if (typeof data[field] === 'boolean') value[field] = data[field]
     }

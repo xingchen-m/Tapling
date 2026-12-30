@@ -2,7 +2,7 @@
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-// 物理键位仅在本进程映射到粗分区。游戏显示仅允许固定的九个操作键。
+// 物理键位仅在本进程映射到粗分区。字母和数字显示需单独开启。
 sealed class TaplingInput : NativeWindow {
     [StructLayout(LayoutKind.Sequential)]
     struct Device {
@@ -17,14 +17,29 @@ sealed class TaplingInput : NativeWindow {
     [DllImport("user32.dll")]
     static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")]
+    static extern uint MapVirtualKeyW(uint code, uint mapType);
+    [DllImport("user32.dll")]
     static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
 
     readonly uint host;
     readonly IntPtr buffer = Marshal.AllocHGlobal(64);
     readonly uint header = (uint)(8 + 2 * IntPtr.Size);
-    bool movement, game, scroll;
+    bool movement, game, scroll, letters;
     readonly bool[] held = new bool[512];
     long lastMove;
+    long copiedAt, pairedAt;
+    // Only emit a one-shot animation cue after two shortcut pairs.
+    bool Copier(int code) {
+        if (!held[29] && !held[285]) return false;
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        long limit = System.Diagnostics.Stopwatch.Frequency * 4;
+        if (code == 46) copiedAt = now;
+        if (code != 47 || copiedAt == 0 || now - copiedAt > limit) return false;
+        copiedAt = 0;
+        bool play = pairedAt != 0 && now - pairedAt < limit;
+        pairedAt = play ? 0 : now;
+        return play;
+    }
     double dx, dy;
 
     static string Zone(int code) {
@@ -40,7 +55,13 @@ sealed class TaplingInput : NativeWindow {
         if ((code >= 49 && code <= 53) || code == 72 || code == 75 || code == 77 || code == 80) return "rightBot";
         return null;
     }
-    static string GameKey(int code) {
+    string GameKey(int code) {
+        if (letters) {
+            if (code >= 2 && code <= 11) return "Digit" + "1234567890"[code - 2];
+            if (code >= 16 && code <= 25) return "Key" + "QWERTYUIOP"[code - 16];
+            if (code >= 30 && code <= 38) return "Key" + "ASDFGHJKL"[code - 30];
+            if (code >= 44 && code <= 50) return "Key" + "ZXCVBNM"[code - 44];
+        }
         switch (code) {
             case 17: return "KeyW";
             case 30: return "KeyA";
@@ -102,9 +123,18 @@ sealed class TaplingInput : NativeWindow {
         GetWindowThreadProcessId(GetForegroundWindow(), out pid);
         if (type == 1) {
             int keyFlags = Marshal.ReadInt16(buffer, offset + 2);
+            int vk = Marshal.ReadInt16(buffer, offset + 6);
             int code = Marshal.ReadInt16(buffer, offset);
+            // Some input sources only supply a virtual key. Keep hardware scans
+            // unchanged and never interpret Unicode packets as physical keys.
+            if (code == 0 && vk > 0 && vk < 255 && vk != 0xe7) {
+                uint scan = MapVirtualKeyW((uint)vk, 4);
+                if ((scan >> 8) == 0xe0) keyFlags |= 2;
+                code = (int)(scan & 255);
+            }
             if (code < 1 || code >= 256) return;
-            string zone = Zone(code);
+            bool pad = game && letters && vk >= 96 && vk <= 105;
+            string zone = pad ? "rightTop" : Zone(code);
             if (zone == null) return;
             int id = code + ((keyFlags & 2) != 0 ? 256 : 0);
             bool up = (keyFlags & 1) != 0;
@@ -112,8 +142,9 @@ sealed class TaplingInput : NativeWindow {
             if ((up && !previous) || (!up && pid == host)) return;
             held[id] = !up;
             // 数字小键盘与方向键共用扫描码，后者带 E0。
-            string name = game && (code < 72 || (keyFlags & 2) != 0) ? GameKey(code) : null;
+            string name = pad ? "Digit" + (vk - 96) : game && (code < 72 || (keyFlags & 2) != 0) ? GameKey(code) : null;
             string label = name == null ? "" : @",""gameKey"":""" + name + @"""";
+            if (!up && !previous && Copier(code)) label += @",""copier"":true";
             Console.WriteLine(@"{{""type"":""{0}"",""zone"":""{1}""{2}{3}}}", up ? "keyUp" : "keyDown",
                 zone, label, previous && !up ? @",""repeat"":true" : "");
         } else if (type == 0) {
@@ -133,6 +164,7 @@ sealed class TaplingInput : NativeWindow {
         input.scroll = Array.IndexOf(args, "--no-scroll") < 0;
         if (!input.Register(args)) return;
         Console.WriteLine(@"{""permission"":""granted""}");
+        input.letters = Array.IndexOf(args, "--letters") >= 0;
         input.game = Array.IndexOf(args, "--game") >= 0;
         input.movement = Array.IndexOf(args, "--movement") >= 0;
         if (Array.IndexOf(args, "--check") < 0) {

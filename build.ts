@@ -13,8 +13,8 @@ if (process.platform === 'darwin') {
   execFileSync(process.env.SystemRoot + '/Microsoft.NET/Framework64/v4.0.30319/csc.exe', [
     '/nologo',
     '/optimize',
-    '/out:' + output + '.exe',
-    'native/InputTap.cs',
+    '/out:' + output.replaceAll('/', '\\') + '.exe',
+    'native\\InputTap.cs',
   ])
 else throw Error('macOS or Windows required')
 if (process.argv.includes('--native-only')) process.exit(0)
