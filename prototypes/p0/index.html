@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tapling · 键鼠动作对照</title>
+<style>/* styles */</style>
+<header>
+  <div class="identity">
+    <svg width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+      <rect x="1" y="1" width="38" height="38" rx="13" fill="#224e43"/>
+      <path d="M8 22Q8 17 10 10L16 14Q20 13 24 14L30 10Q32 17 32 22C32 32 8 32 8 22" fill="#ffeadc"/>
+      <path d="M15 20v1m10-1v1m-7 2q1 1.6 2 0q1 1.6 2 0" stroke="#533e33" stroke-linecap="round" stroke-width="2"/>
+      <path d="M9 26q4-3 5 2m17-2q-4-3-5 2" stroke="#ff987b" stroke-linecap="round" stroke-width="4"/>
+    </svg>
+    <strong>Tapling</strong><span>P0</span>
+  </div>
+  <div class="options">
+    <label><input type="checkbox" id="actual">实际尺寸</label>
+    <label><input type="checkbox" id="fx" checked>按键特效</label>
+    <select id="skin" aria-label="猫咪皮肤"></select>
+  </div>
+</header>
+<main>
+  <section class="heading">
+    <h1>键鼠动作对照</h1>
+    <div class="switch">
+      <button id="auto" aria-pressed="true">同步回放</button>
+      <button id="live" aria-pressed="false">亲手试试</button>
+    </div>
+  </section>
+  <div id="panes">
+    <article>
+      <div class="title"><b>A</b><h2>原版宽键鼠</h2></div>
+      <canvas width="780" height="660" aria-label="现有宽键盘与鼠标"></canvas>
+      <p>单爪追键，另一爪控鼠</p>
+    </article>
+    <article>
+      <div class="title"><b>B</b><h2>紧凑键鼠</h2></div>
+      <canvas width="780" height="660" aria-label="缩短单爪横移距离的分区小键盘"></canvas>
+      <p>小键盘分区，鼠标自由跟随</p>
+    </article>
+    <article>
+      <div class="title"><b>C</b><h2>双爪键盘</h2></div>
+      <canvas width="780" height="660" aria-label="双爪分区键盘，下沿灯条反馈鼠标"></canvas>
+      <p>双爪分区，灯条响应鼠标</p>
+    </article>
+  </div>
+  <section id="player">
+    <div class="bar">
+      <button id="play" aria-label="暂停" class="circle"></button>
+      <input id="timeline" type="range" aria-label="回放进度" value="0" min="0" step="1">
+      <output id="stamp"></output>
+      <button id="back" title="上一帧" aria-label="上一帧"><svg viewBox="0 0 16 16"><path d="M3 2v12M13 3 6 8l7 5Z"/></svg></button>
+      <button id="next" title="下一帧" aria-label="下一帧"><svg viewBox="0 0 16 16"><path d="M13 2v12M3 3l7 5-7 5Z"/></svg></button>
+      <button id="loop" title="循环当前片段" aria-label="循环当前片段" aria-pressed="false"><svg viewBox="0 0 16 16"><path d="M2 7V6Q2 4 4 4H13L10 1M14 9v1q0 2-2 2H3l3 3"/><path d="M13 4l-2 2M3 12l2-2"/></svg></button>
+      <select aria-label="播放速度" id="speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option></select>
+    </div>
+    <div id="scenes"></div>
+    <div id="guide">
+      <div><strong>现在由你控制</strong><span>在本页按键，或在下方鼠标区移动、点击和拖动。</span></div>
+      <button id="hello">挥挥爪</button>
+    </div>
+  </section>
+  <section id="input">
+    <div class="source">
+      <h3 id="status">同步输入</h3>
+      <span id="keys"></span>
+    </div>
+    <div id="keyboard" aria-label="屏幕键盘"></div>
+    <div id="pad" role="group" aria-label="鼠标试用区">
+      <div id="mouse"><i></i><i></i><em></em></div>
+    </div>
+  </section>
+  <footer id="hint"></footer>
+</main>
+<script>/* prototype */</script>
+</html>
