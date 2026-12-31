@@ -1,4 +1,5 @@
 import type { Look, Preset } from '../../shared/look'
+import type { CatHat } from './outfits/wardrobe'
 
 export const defaultLook: Look = {
   skin: 'classic',
@@ -9,7 +10,7 @@ export const defaultLook: Look = {
   desk: 'wood',
 }
 
-const make = (partial: Partial<Look>): Look => ({ ...defaultLook, ...partial })
+const make = (partial: Partial<Look> & { hat?: CatHat }): Look => ({ ...defaultLook, ...partial })
 
 export const PRESET_CATEGORIES = ['经典本命', '热梗二创', '潮流赛博', '奇幻萌趣', '国风节庆'] as const
 

@@ -1,7 +1,7 @@
 import type { RenderOptions } from '../renderer'
 import type { MascotSnapshot } from '../brain'
 import type { MascotVfx } from '../effects'
-import { capes, hats, neckwear } from '../outfits/wardrobe'
+import { capes, catHat, neckwear } from '../outfits/wardrobe'
 import type { Clothes } from '../standard/portrait'
 import type { Posture } from './posture'
 
@@ -12,7 +12,7 @@ export function wear(snap: MascotSnapshot, opts: RenderOptions, vfx: MascotVfx, 
   const motion = pose.y + breath
   const swing = -pose.tilt + Math.max(-0.5, Math.min(0.5, dragVx * 0.3))
   const effects = opts.reducedMotion ? 'off' : outfit?.effects ?? 'full'
-  const hatItem = outfit && outfit.hat !== 'none' ? hats[outfit.hat] : undefined
+  const hatItem = outfit && catHat(outfit.hat)
   const neckItem = outfit && outfit.scarf !== 'none' ? neckwear[outfit.scarf] : undefined
   const capeItem = outfit && outfit.cape !== 'none' ? capes[outfit.cape] : undefined
   const hat = hatItem

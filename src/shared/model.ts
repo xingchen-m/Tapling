@@ -12,28 +12,8 @@ export type MascotCape =
 export type MascotCharacter = string
 export type MascotSkin = string
 export type MascotEffects = 'off' | 'subtle' | 'full'
-export type MascotHat =
-  | 'crown'
-  | 'headphones'
-  | 'frog'
-  | 'box'
-  | 'hood'
-  | 'straw'
-  | 'wizard'
-  | 'halo'
-  | 'horns'
-  | 'caishen'
-  | 'chef'
-  | 'astro'
-  | 'beret'
-  | 'sleepcap'
-  | 'cap'
-  | 'pirate'
-  | 'pumpkin'
-  | 'twintail'
-  | 'bamboo'
-  | 'santa'
-  | 'none'
+// 头饰 ID 和皮肤一样，由角色自己的衣橱校验。各角色不用实现彼此的头饰。
+export type MascotHat = string
 export type MascotInk = 'gold' | 'cinnabar' | 'moonlight' | 'frost' | 'classic'
 export type MascotPersonality = 'laidBack' | 'lively' | 'shy' | 'aloof' | 'playful' | 'curious'
 export type MascotScarf =

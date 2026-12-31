@@ -59,7 +59,7 @@ interface Drape {
 }
 
 // 佩戴点与尺寸均为 P0 图集坐标。头饰落在双耳之间，领口与披风共用各自的横向中心。
-export const hats: Catalog<'hat', Hat> = {
+export const hats = {
   crown: { name: 'Crown', draw: drawCrownHat, x: 367, y: 74, radius: 72 },
   headphones: { name: 'Cat headphones', draw: drawHeadphonesHat, x: 333, y: 112, radius: 154 },
   frog: { name: 'Frog hat', draw: drawFrogHat, x: 343, y: 90, radius: 161 },
@@ -80,6 +80,12 @@ export const hats: Catalog<'hat', Hat> = {
   twintail: { name: 'Diva twintails', draw: drawTwintailHat, x: 340, y: 98, radius: 154 },
   bamboo: { name: 'Bamboo hat', draw: drawBambooHat, x: 354, y: 74, radius: 149 },
   santa: { name: 'Santa hat', draw: drawSantaHat, x: 354, y: 69, radius: 113 },
+} satisfies Catalog<'hat', Hat>
+
+export type CatHat = keyof typeof hats | 'none'
+
+export function catHat(id: string) {
+  return Object.hasOwn(hats, id) ? hats[id as keyof typeof hats] : undefined
 }
 
 export const neckwear: Catalog<'scarf', Drape & { draw: typeof drawCrimsonScarf }> = {
