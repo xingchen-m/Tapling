@@ -1,5 +1,5 @@
 import { Channel, invoke, isTauri } from '@tauri-apps/api/core'
-import { display, displayKey, setDisplay } from '../storage/display'
+import { display, displayKey, setDisplay, type Display } from '../storage/display'
 import { changeControls, controlsKey } from '../storage/controls'
 import { getFavorites, getCustomPresets, wear, loadout, recordRecent } from '../storage/preferences'
 import { randomLook } from '../storage/wardrobe'
@@ -12,14 +12,15 @@ export function mountDisplay(
   refresh: () => void,
 ) {
   if (!isTauri()) return
-  let options = display()
+  let options: Display
   let proximity = 0,
     moved = 0
   let disposed = false,
     checking = false
-  let lastSize = 0
+  let applied: Display | undefined
+  let distance = 100
   let chain = Promise.resolve()
-  function alpha(distance: number) {
+  function alpha() {
     const fade = options.mode === 'work' && options.fade
     canvas.style.opacity = String(
       (options.opacity / 100) * (fade ? 0.2 + 0.8 * Math.min(1, distance / 90) : 1),
@@ -28,58 +29,76 @@ export function mountDisplay(
   async function checkDistance() {
     if (checking) return
     checking = true
+    const timer = proximity
     try {
-      const distance = await invoke<number>('cursor_distance')
-      if (!disposed) alpha(distance)
+      const value = await invoke<number>('cursor_distance')
+      if (disposed || timer !== proximity) return
+      distance = value
+      alpha()
     } catch {
       // 某些桌面环境无法读到光标，不影响穿透和固定透明度。
+      if (disposed || timer !== proximity) return
       clearInterval(proximity)
-      alpha(100)
+      proximity = 0
+      distance = 100
+      alpha()
     } finally {
       checking = false
     }
   }
-  function settle(restore = false) {
-    const saved = localStorage.getItem('app.location')?.split(',').map(Number)
-    const xy = restore && saved?.length === 2 && saved.every(Number.isInteger) ? saved : null
-    const snap = options.snap
-    chain = chain
-      .then(async () => {
-        if (disposed) return
-        const point = await invoke<number[]>('settle', { xy, snap })
-        if (point) localStorage.setItem('app.location', point.join(','))
-      })
-      .catch(console.error)
+  async function settle(snap: boolean, restore = false, reset = false) {
+    if (disposed) return
+    const saved = restore ? localStorage.getItem('app.location')?.split(',').map(Number) : undefined
+    const xy = saved?.length === 2 && saved.every(Number.isInteger) ? saved : null
+    const point = await invoke<number[]>('settle', { xy, snap, reset })
+    if (point && !disposed) localStorage.setItem('app.location', point.join(','))
   }
-  function sync() {
-    options = display()
-    const { mode, top, size } = options
-    clearInterval(proximity)
-    alpha(100)
-    if (mode === 'work' && options.fade) proximity = window.setInterval(checkDistance, 85)
-    pause(mode === 'hidden')
-    const resize = size !== lastSize
-    const initial = !lastSize
-    lastSize = size
+  function sync(reset = false) {
+    const previous = options
+    const next = display()
+    options = next
+    const fade = next.mode === 'work' && next.fade
+    if (fade !== (previous?.mode === 'work' && previous.fade)) {
+      clearInterval(proximity)
+      distance = 100
+      proximity = fade ? window.setInterval(checkDistance, 85) : 0
+    }
+    if (!previous || previous.opacity !== next.opacity || previous.mode !== next.mode || previous.fade !== next.fade)
+      alpha()
+    if (!previous || (previous.mode === 'hidden') !== (next.mode === 'hidden'))
+      pause(next.mode === 'hidden')
+
+    // 在队列里和上一次成功应用的配置比较，保证连续缩放、归位及失败重试的顺序。
     chain = chain
       .then(async () => {
         if (disposed) return
-        await invoke('configure_display', { mode, top, size: resize ? size : null })
+        const size = applied?.size === next.size ? null : next.size
+        const mode = applied?.mode === next.mode ? null : next.mode
+        const top = applied?.top === next.top ? null : next.top
+        if (size !== null || mode !== null || top !== null)
+          await invoke('configure_display', { mode, top, size })
+        const show = applied?.mode === 'hidden' && next.mode !== 'hidden'
+        if (reset || size !== null || applied?.snap !== next.snap || show)
+          await settle(next.snap, !applied && !reset, reset)
+        applied = next
       })
-      .catch(console.error)
-    if (resize || mode !== 'hidden') settle(initial)
+      .catch(error => {
+        // 一次配置可能只完成了缩放，下一次要完整同步，不能信任旧尺寸。
+        applied = undefined
+        console.error(error)
+      })
   }
   function changed(e: StorageEvent) {
     if (!e.key || e.key === displayKey) sync()
-    if (e.key === 'app.hideKey' && !e.newValue) void invoke('set_hide_key', { key: '' })
   }
-  let restoreMode: 'interactive' | 'work' = 'interactive'
   const events = new Channel<string>()
   events.onmessage = (command) => {
     if (disposed) return
     if (command === 'moved') {
       clearTimeout(moved)
-      moved = window.setTimeout(settle, 280)
+      moved = window.setTimeout(() => {
+        chain = chain.then(() => settle(options.snap)).catch(console.error)
+      }, 280)
     } else if (['dots', 'game', 'letters'].includes(command)) {
       changeControls({ game: command !== 'dots', letters: command === 'letters' })
       window.dispatchEvent(new StorageEvent('storage', { key: controlsKey }))
@@ -98,9 +117,13 @@ export function mountDisplay(
       if (item) recordRecent(item.id)
       refresh()
     } else if (command === 'pause') {
-      if (options.mode !== 'hidden') restoreMode = options.mode
-      setDisplay({ mode: options.mode === 'hidden' ? restoreMode : 'hidden' })
+      const current = display()
+      setDisplay({ mode: current.mode === 'hidden' ? current.restoreMode : 'hidden' })
       sync()
+    } else if (command === 'reset') {
+      clearTimeout(moved)
+      setDisplay({ mode: 'interactive' })
+      sync(true)
     } else if (command === 'interactive' || command === 'work') {
       setDisplay({ mode: command })
       sync()
@@ -109,7 +132,9 @@ export function mountDisplay(
   window.addEventListener('storage', changed)
   void invoke('connect_display', { events })
   const key = localStorage.getItem('app.hideKey')
-  if (key) void invoke('set_hide_key', { key }).catch(() => localStorage.removeItem('app.hideKey'))
+  if (key) void invoke('set_hide_key', { key }).catch(() => {
+    if (localStorage.getItem('app.hideKey') === key) localStorage.removeItem('app.hideKey')
+  })
   sync()
   return () => {
     disposed = true

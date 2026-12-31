@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod display;
+mod shortcut;
 mod startup;
 use serde_json::Value;
 use std::{
@@ -8,31 +9,18 @@ use std::{
     sync::Mutex,
 };
 use tauri::{
-    ipc::Channel, tray::TrayIconBuilder, Manager, PhysicalPosition, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder,
+    ipc::Channel, tray::TrayIconBuilder, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 
 #[derive(Default)]
 struct Monitor(Mutex<Option<Child>>);
 
 #[tauri::command]
-fn position(app: tauri::AppHandle) -> tauri::Result<()> {
-    let Some(window) = app.get_webview_window("main") else {
-        return Ok(());
-    };
-    if let Some(screen) = window.primary_monitor()? {
-        let area = screen.work_area();
-        let size = window.outer_size()?;
-        let gap = (12. * screen.scale_factor()) as i32;
-        window.set_position(PhysicalPosition::new(
-            area.position.x + (area.size.width.saturating_sub(size.width) as i32 - gap).max(0),
-            area.position.y + (area.size.height.saturating_sub(size.height) as i32 - gap).max(0),
-        ))?;
-    }
-    // 首次定位时通道尚未连接，显示状态由前端读取保存的模式后统一应用。
-    display::send(&app, "interactive");
-    Ok(())
+fn position(app: tauri::AppHandle) {
+    // 实际归位由主窗口排在尺寸调整之后执行。
+    display::send(&app, "reset");
 }
+
 #[tauri::command]
 fn drag(window: WebviewWindow) -> tauri::Result<()> {
     window.start_dragging()
@@ -125,7 +113,7 @@ async fn input_access(window: WebviewWindow) -> Result<bool, String> {
 
 #[tauri::command]
 async fn monitor(
-    window: WebviewWindow,
+    window: tauri::Webview,
     app: tauri::AppHandle,
     state: tauri::State<'_, Monitor>,
     enabled: bool,
@@ -136,7 +124,7 @@ async fn monitor(
     mouse: bool,
     scroll: bool,
     movement: bool,
-    events: Channel<Value>,
+    events: Option<tauri::ipc::JavaScriptChannelId>,
 ) -> Result<(), String> {
     if window.label() != "main" {
         return Err("main only".into());
@@ -149,6 +137,7 @@ async fn monitor(
     if !enabled {
         return Ok(());
     }
+    let events: Channel<Value> = events.ok_or("Missing input channel")?.channel_on(window);
     // 授权和监听共用一个可取消的进程。等待用户操作时不持有锁。
     let mut command = helper().map_err(|e| e.to_string())?;
     if cfg!(target_os = "macos") && request {
@@ -213,29 +202,6 @@ fn open_panel(app: tauri::AppHandle) {
     });
 }
 #[tauri::command]
-async fn set_hide_key(app: tauri::AppHandle, key: String) -> Result<(), String> {
-    use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
-    let shortcuts = app.global_shortcut();
-    if !matches!(
-        key.as_str(),
-        "" | "Ctrl+Alt+H" | "Ctrl+Alt+J" | "Ctrl+Alt+P"
-    ) {
-        return Err("Unsupported shortcut".into());
-    }
-    shortcuts.unregister_all().map_err(|e| e.to_string())?;
-    if !key.is_empty() {
-        shortcuts
-            .on_shortcut(key.as_str(), |app, _, event| {
-                if event.state == ShortcutState::Pressed {
-                    display::send(app, "pause");
-                }
-            })
-            .map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
-#[tauri::command]
 fn motion_check() -> bool {
     std::env::args_os().any(|arg| arg == "--motion-check")
 }
@@ -263,6 +229,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(Monitor::default())
+        .manage(shortcut::HideKey::default())
         .manage(display::Desktop::default())
         .manage(display::PetTop::default())
         .on_window_event(|window, event| {
@@ -288,7 +255,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             position,
-            set_hide_key,
+            shortcut::set_hide_key,
             motion_check,
             save_motion_check,
             display::connect_display,
@@ -308,7 +275,12 @@ fn main() {
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-            position(app.handle().clone())?;
+            if motion_check() {
+                return Ok(());
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                display::bottom_right(&window, false)?;
+            }
             let tray = TrayIconBuilder::new().tooltip(&app.package_info().name);
             #[cfg(target_os = "macos")]
             let tray = tray.icon_templated(tauri::include_image!("icons/menu.png"));
@@ -320,9 +292,6 @@ fn main() {
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "settings" => open_panel(app.clone()),
                     "quit" => app.exit(0),
-                    "reset" => {
-                        let _ = position(app.clone());
-                    }
                     action => display::send(app, action),
                 })
                 .on_tray_icon_event(|tray, event| {

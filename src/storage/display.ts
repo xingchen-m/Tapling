@@ -6,6 +6,7 @@ export const displayDefaults = {
   snap: true,
   flip: false,
   fade: true,
+  restoreMode: 'interactive' as 'interactive' | 'work',
   mode: 'interactive' as 'interactive' | 'work' | 'hidden',
 }
 export type Display = typeof displayDefaults
@@ -14,6 +15,8 @@ export function display(): Display {
   try {
     const data = JSON.parse(localStorage.getItem(displayKey) ?? '{}')
     if (data.mode === 'work' || data.mode === 'hidden') result.mode = data.mode
+    if (result.mode === 'work' || (result.mode === 'hidden' && data.restoreMode === 'work'))
+      result.restoreMode = 'work'
     if (Number.isFinite(data.size)) result.size = Math.max(50, Math.min(200, Math.round(data.size)))
     if (Number.isFinite(data.opacity)) result.opacity = Math.max(20, Math.min(100, data.opacity))
     for (const key of ['top', 'snap', 'flip', 'fade'] as const)
@@ -25,5 +28,7 @@ export function display(): Display {
 }
 
 export function setDisplay(patch: Partial<Display>) {
-  localStorage.setItem(displayKey, JSON.stringify({ ...display(), ...patch }))
+  const next = { ...display(), ...patch }
+  if (next.mode !== 'hidden') next.restoreMode = next.mode
+  localStorage.setItem(displayKey, JSON.stringify(next))
 }

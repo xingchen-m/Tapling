@@ -1,3 +1,4 @@
+import AppKit
 import Carbon
 import CoreGraphics
 import Foundation
@@ -35,13 +36,13 @@ func zone(_ code: CGKeyCode) -> String? {
 
 final class Monitor {
     var tap: CFMachPort?
-    // 只有用户选择游戏模式时，才额外传递这九个公开的操作键。
+    // 只有用户选择游戏模式时，才额外传递下列操作键。
     private let game: [CGKeyCode: String] = CommandLine.arguments.contains("--game") ? [
         CGKeyCode(kVK_ANSI_W): "KeyW", CGKeyCode(kVK_ANSI_A): "KeyA",
         CGKeyCode(kVK_ANSI_S): "KeyS", CGKeyCode(kVK_ANSI_D): "KeyD",
         CGKeyCode(kVK_LeftArrow): "ArrowLeft", CGKeyCode(kVK_RightArrow): "ArrowRight",
         CGKeyCode(kVK_UpArrow): "ArrowUp", CGKeyCode(kVK_DownArrow): "ArrowDown",
-        CGKeyCode(kVK_Space): "Space",
+        CGKeyCode(kVK_Space): "Space", CGKeyCode(kVK_Escape): "Escape",
     ] : [:]
     private var copiedAt: CGEventTimestamp = 0
     private var pairedAt: CGEventTimestamp = 0
@@ -55,6 +56,15 @@ final class Monitor {
         pairedAt = play ? 0 : now
         return play
     }
+    // 助手由桌宠直接启动。只配对已向外发送的按下和松开，跨窗口抬键仍能释放。
+    private let host = getppid()
+    private var held = Set<CGKeyCode>()
+    private func targetsHost(_ event: CGEvent) -> Bool {
+        let pid = event.getIntegerValueField(.eventTargetUnixProcessID)
+        if pid > 0 { return pid == Int64(host) }
+        return NSWorkspace.shared.frontmostApplication?.processIdentifier == host
+    }
+
     private var lastMove: CGEventTimestamp = 0
     private var dx: Int64 = 0
     private var dy: Int64 = 0
@@ -68,16 +78,21 @@ final class Monitor {
             guard !IsSecureEventInputEnabled() else { return }
             let combo = !event.flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty
             if type == .flagsChanged {
-                emit(#"{"type":"mod","active":\#(combo || event.flags.contains(.maskShift))}"#)
+                let active = combo || event.flags.contains(.maskShift)
+                if active && targetsHost(event) { return }
+                emit(#"{"type":"mod","active":\#(active)}"#)
                 return
             }
             let code = CGKeyCode(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
             guard let key = zone(code) else { return }
             let label = game[code].map { #","gameKey":"\#($0)""# } ?? ""
             if type == .keyUp {
+                guard held.remove(code) != nil else { return }
                 emit(#"{"type":"keyUp","zone":"\#(key)"\#(label)}"#)
             } else {
                 let repeating = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+                guard !targetsHost(event), !repeating || held.contains(code) else { return }
+                held.insert(code)
                 let cue = !repeating && copier(code, event) ? #","copier":true"# : ""
                 emit(#"{"type":"keyDown","zone":"\#(key)","repeat":\#(repeating),"combo":\#(combo)\#(cue)\#(label)}"#)
             }

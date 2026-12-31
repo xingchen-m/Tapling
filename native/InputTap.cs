@@ -63,6 +63,7 @@ sealed class TaplingInput : NativeWindow {
             if (code >= 44 && code <= 50) return "Key" + "ZXCVBNM"[code - 44];
         }
         switch (code) {
+            case 1: return "Escape";
             case 17: return "KeyW";
             case 30: return "KeyA";
             case 31: return "KeyS";

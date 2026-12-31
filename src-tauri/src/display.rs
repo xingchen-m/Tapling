@@ -56,8 +56,8 @@ pub fn connect_display(
 #[tauri::command]
 pub async fn configure_display(
     window: WebviewWindow,
-    mode: String,
-    top: bool,
+    mode: Option<String>,
+    top: Option<bool>,
     size: Option<u32>,
 ) -> tauri::Result<()> {
     if window.label() != "main" {
@@ -67,20 +67,45 @@ pub async fn configure_display(
         let ratio = f64::from(size.clamp(50, 200)) / 100.;
         window.set_size(LogicalSize::new(260. * ratio, 220. * ratio))?;
     }
-    let preference = window.state::<PetTop>();
-    preference.0.store(top, Ordering::Relaxed);
-    let editing = window
-        .get_webview_window("settings")
-        .is_some_and(|panel| panel.is_focused().unwrap_or(false));
-    window.set_always_on_top(preference.effective(editing))?;
-    window.set_ignore_cursor_events(mode == "work")?;
-    if mode == "hidden" {
-        window.hide()
-    } else if !window.is_visible()? {
-        window.show()
-    } else {
-        Ok(())
+    if let Some(top) = top {
+        let preference = window.state::<PetTop>();
+        preference.0.store(top, Ordering::Relaxed);
+        let editing = window
+            .get_webview_window("settings")
+            .is_some_and(|panel| panel.is_focused().unwrap_or(false));
+        window.set_always_on_top(preference.effective(editing))?;
     }
+    if let Some(mode) = mode {
+        window.set_ignore_cursor_events(mode == "work")?;
+        if mode == "hidden" {
+            window.hide()?;
+        } else if !window.is_visible()? {
+            window.show()?;
+        }
+    }
+    Ok(())
+}
+
+fn trailing_edge(start: i32, span: u32, length: u32, gap: i32) -> i32 {
+    start.saturating_add((span.saturating_sub(length) as i32 - gap).max(0))
+}
+
+pub fn bottom_right(window: &WebviewWindow, snap: bool) -> tauri::Result<[i32; 2]> {
+    let Some(screen) = window.primary_monitor()? else {
+        let current = window.outer_position()?;
+        return Ok([current.x, current.y]);
+    };
+    let area = screen.work_area();
+    let size = window.outer_size()?;
+    let gap = if snap {
+        0
+    } else {
+        (12. * screen.scale_factor()) as i32
+    };
+    let x = trailing_edge(area.position.x, area.size.width, size.width, gap);
+    let y = trailing_edge(area.position.y, area.size.height, size.height, gap);
+    window.set_position(PhysicalPosition::new(x, y))?;
+    Ok([x, y])
 }
 
 // 保存物理位置。拖动结束、显示器变更或恢复时重新约束到所在屏幕的可用区。
@@ -89,7 +114,11 @@ pub async fn settle(
     window: WebviewWindow,
     xy: Option<[i32; 2]>,
     snap: bool,
+    reset: bool,
 ) -> tauri::Result<[i32; 2]> {
+    if reset {
+        return bottom_right(&window, snap);
+    }
     let current = window.outer_position()?;
     let size = window.outer_size()?;
     let [x, y] = xy.unwrap_or([current.x, current.y]);
@@ -176,6 +205,21 @@ pub fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reset_uses_physical_size_and_monitor_origin() {
+        for scale in [1, 2] {
+            for width in [130, 260, 520] {
+                let x = trailing_edge(-1920, 1920, width * scale, 12 * scale as i32);
+                assert_eq!(x, -(((width + 12) * scale) as i32));
+                assert_eq!(
+                    trailing_edge(40, 1920, width * scale, 0),
+                    1960 - (width * scale) as i32
+                );
+            }
+        }
+        assert_eq!(trailing_edge(40, 100, 200, 12), 40);
+    }
 
     #[test]
     fn settings_temporarily_override_topmost_and_preserve_changes() {
