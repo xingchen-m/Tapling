@@ -1,26 +1,11 @@
-import type { CapePose } from './cape'
+import { stroke } from './paint'
+import { placeCape, type CapePose } from './cape'
 
 const sides = [-1, 1] as const
-
-function place(ctx: CanvasRenderingContext2D, pose: CapePose) {
-  ctx.save()
-  ctx.translate(pose.x, pose.y)
-  ctx.rotate(pose.tilt)
-  ctx.scale(pose.radius / 100, pose.depth / 100)
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
-  return Math.max(-1, Math.min(1, pose.flutter))
-}
 
 function drape(ctx: CanvasRenderingContext2D, side: number, lift: number, flying = false) {
   const spread = flying ? (side > 0 ? 1.36 : 0.78) : 1.26
   ctx.transform(side * spread, lift, 0, flying ? 0.85 : 1.12, 0, 56 * lift - 18)
-}
-
-function stroke(ctx: CanvasRenderingContext2D, path: Path2D, color: string, width: number) {
-  ctx.strokeStyle = color
-  ctx.lineWidth = width
-  ctx.stroke(path)
 }
 
 function brocadePaths(ctx: CanvasRenderingContext2D) {
@@ -59,7 +44,7 @@ let brocade: ReturnType<typeof brocadePaths> | undefined
 
 export function drawBrocadeCape(ctx: CanvasRenderingContext2D, pose: CapePose, layer: 'back' | 'front') {
   const art = (brocade ??= brocadePaths(ctx))
-  const wind = place(ctx, pose)
+  const wind = placeCape(ctx, pose)
   const back = layer === 'back'
   for (const side of sides) {
     ctx.save()
@@ -121,7 +106,7 @@ let moon: ReturnType<typeof moonPaths> | undefined
 
 export function drawMoonCape(ctx: CanvasRenderingContext2D, pose: CapePose, layer: 'back' | 'front') {
   const art = (moon ??= moonPaths(ctx))
-  const wind = place(ctx, pose)
+  const wind = placeCape(ctx, pose)
   for (const side of sides) {
     ctx.save()
     if (layer === 'back') {

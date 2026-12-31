@@ -15,8 +15,8 @@ function write(field: string, value: unknown) {
   localStorage.setItem(characterKey(field), JSON.stringify(value))
 }
 
-function valid(id: string) {
-  return actor.presets.some((p) => p.id === id) || getCustomPresets().some((p) => p.id === id)
+function valid(id: string, custom: readonly Preset[]) {
+  return actor.presets.some((p) => p.id === id) || custom.some((p) => p.id === id)
 }
 function ids(field: List, custom: readonly Preset[]) {
   const known = new Set([...actor.presets, ...custom].map((p) => p.id))
@@ -25,14 +25,16 @@ function ids(field: List, custom: readonly Preset[]) {
 export const getFavorites = (custom = getCustomPresets()) => ids('favorites', custom)
 export const getRecent = (custom = getCustomPresets()) => ids('recent', custom).slice(0, 8)
 export function toggleFavorite(id: string) {
-  if (!valid(id)) return false
-  const list = getFavorites()
+  const custom = getCustomPresets()
+  if (!valid(id, custom)) return false
+  const list = getFavorites(custom)
   const add = !list.includes(id)
   write('favorites', add ? [id, ...list] : list.filter((i) => i !== id))
   return add
 }
 export function recordRecent(id: string) {
-  if (valid(id)) write('recent', [id, ...getRecent().filter((i) => i !== id)].slice(0, 8))
+  const custom = getCustomPresets()
+  if (valid(id, custom)) write('recent', [id, ...getRecent(custom).filter((i) => i !== id)].slice(0, 8))
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -85,10 +87,11 @@ export function saveCustomPreset(name: string, look: Look, overwriteId?: string)
 }
 export function deleteCustomPreset(id: string) {
   const items = getCustomPresets()
-  if (!items.some((p) => p.id === id)) return
-  store(items.filter((p) => p.id !== id))
-  write('favorites', getFavorites())
-  write('recent', getRecent())
+  const remaining = items.filter((p) => p.id !== id)
+  if (remaining.length === items.length) return
+  store(remaining)
+  write('favorites', getFavorites(remaining))
+  write('recent', getRecent(remaining))
 }
 export function exportPreset(item: Pick<Preset, 'name' | 'look'>) {
   return JSON.stringify({

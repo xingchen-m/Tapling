@@ -228,7 +228,6 @@ export class Computer {
       rightContact: rightContact < 0 ? rightTap : rightContact,
       reach: this.reach?.frame(now),
       last: this.last,
-      keyAge: now - this.lastTime,
       flashAge: now - this.flashTime,
       sparkAge: now - this.sparkTime,
       x: (this.x * this.settings.travel) / 100,

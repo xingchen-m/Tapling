@@ -117,7 +117,7 @@ export function createSession({ now: clock, preview, checking }: SessionContext)
       brain.setPointer(lookX, lookY, true)
       const hit = locate(x, y)
       if (hit?.zone !== 'head') petting.reset()
-      else if (petting.move(clientX, timeStamp)) brain.pet(0.85, 'forehead', hit.nx)
+      else if (petting.move(clientX, timeStamp)) brain.pet('forehead', hit.nx)
     },
     drag(active, vx, vy) { brain.setDragging(active, vx, vy) },
     advanceCheck(idle) {

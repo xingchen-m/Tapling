@@ -7,6 +7,16 @@ export interface ScarfPose {
   tailY: number
 }
 
+export function placeScarf(ctx: CanvasRenderingContext2D, pose: ScarfPose) {
+  ctx.save()
+  ctx.translate(pose.x, pose.y)
+  ctx.rotate(pose.tilt)
+  ctx.scale(pose.radius / 100, pose.depth / 100)
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  return Math.max(-1, Math.min(1, (pose.tailY + 14) / 50))
+}
+
 // 围巾和披风分别保留布尾惯性。
 export class ScarfMotion {
   private time = -1
@@ -94,12 +104,7 @@ function drawTail(ctx: CanvasRenderingContext2D, tip: number) {
 
 export function drawCrimsonScarf(ctx: CanvasRenderingContext2D, pose: ScarfPose, layer: 'back' | 'front') {
   const scarf = (paths ??= scarfPaths())
-  ctx.save()
-  ctx.translate(pose.x, pose.y)
-  ctx.rotate(pose.tilt)
-  ctx.scale(pose.radius / 100, pose.depth / 100)
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
+  placeScarf(ctx, pose)
   if (layer === 'back') {
     ctx.fillStyle = '#8b1b17'
     ctx.fill(scarf.lining)

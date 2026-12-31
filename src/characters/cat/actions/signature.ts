@@ -1,10 +1,10 @@
 import type { MascotPersonality } from '../../../shared/model'
 import { sampleManner, mannerDuration, type PetGesture } from './manner'
 
-export const signatureDurations = { peekaboo: 3.2, highFive: 2.1 } as const
-export type SignatureMove = keyof typeof signatureDurations
+const signatureDurations = { peekaboo: 3.2, highFive: 2.1 } as const
+type SignatureMove = keyof typeof signatureDurations
 
-export interface CatPose {
+interface CatPose {
   hide: number
   left: number
   right: number
@@ -25,7 +25,7 @@ function ease(t: number, a: number, b: number) {
 }
 
 // 避免改写旧的姿势，上一帧快照可能仍供命中或拖影使用。
-export function poseAt(frame: SignatureFrame, move: SignatureMove, time: number) {
+function poseAt(frame: SignatureFrame, move: SignatureMove, time: number) {
   const duration = signatureDurations[move]
   frame.cat = resting
   frame.gesture = undefined

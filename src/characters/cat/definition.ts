@@ -1,20 +1,17 @@
-import { presets, defaultLook, slots } from './presets'
+import { presets, defaultLook } from './presets'
+import { slots } from '../../shared/look'
 import { catSkins } from './skins'
-import { MascotBrain } from './brain'
-import { renderMascotScene } from './renderer'
 import { prepareAtlas } from './standard/atlas'
-import { MascotVfx } from './effects'
 import { interactionDefaults, type PreviewMove } from './options'
-import { wardrobeChoices } from './outfits/wardrobe'
+import { wardrobe } from './outfits/wardrobe'
 import { catLabels } from './outfits/labels'
 import { isComputer } from './desktop/computer'
-import { wardrobeSeason } from './outfits/season'
 import { personalities } from '../../engine/behavior/personalities'
 import type { CharacterDefinition } from '../contract'
 import { catStations } from './stations'
 import { createSession } from './session'
 import { drawThumbnail } from './thumbnail'
-const season = wardrobeSeason()
+
 export const cat = {
   name: '猫咪',
   english: 'Cat',
@@ -25,13 +22,7 @@ export const cat = {
   slots,
   labels: catLabels,
   computer: { defaultDesk: 'computer', includes: isComputer },
-  wardrobe: {
-    face: wardrobeChoices('face'),
-    desk: wardrobeChoices('desk'),
-    hat: wardrobeChoices('hat', season),
-    scarf: wardrobeChoices('scarf', season),
-    cape: wardrobeChoices('cape', season),
-  },
+  wardrobe,
   options: interactionDefaults,
   interactions: [
     {
@@ -90,9 +81,6 @@ export const cat = {
   createSession,
   drawThumbnail,
   checkLook: { skin: 'peach', desk: 'rose', hat: 'none', scarf: 'none', face: 'none', cape: 'none' },
-  Brain: MascotBrain,
-  Effects: MascotVfx,
-  render: renderMascotScene,
   styleMix(look) {
     if (look.hat === 'astro' || look.hat === 'box') look.face = 'none'
     if (look.cape === 'jetpack' && look.hat !== 'astro') look.cape = 'none'
@@ -111,8 +99,4 @@ export const cat = {
     }
     storage.setItem('cat.look', JSON.stringify(look))
   },
-} satisfies CharacterDefinition<PreviewMove> & {
-  Brain: typeof MascotBrain
-  Effects: typeof MascotVfx
-  render: typeof renderMascotScene
-}
+} satisfies CharacterDefinition<PreviewMove>

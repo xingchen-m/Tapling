@@ -1,50 +1,11 @@
-import type { CapePose } from './cape'
+import { dye, fillPath } from './paint'
+import { placeCape, type CapePose } from './cape'
 
 const sides = [-1, 1] as const
 
-function place(ctx: CanvasRenderingContext2D, pose: CapePose) {
-  ctx.save()
-  ctx.translate(pose.x, pose.y)
-  ctx.rotate(pose.tilt)
-  ctx.scale(pose.radius / 100, pose.depth / 100)
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
-  return Math.max(-1, Math.min(1, pose.flutter))
-}
-
-function dye(
-  ctx: CanvasRenderingContext2D,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  ...stops: string[]
-) {
-  const g = ctx.createLinearGradient(x0, y0, x1, y1)
-  stops.forEach((c, i) => g.addColorStop(i / Math.max(1, stops.length - 1), c))
-  return g
-}
-
-function fillPath(
-  ctx: CanvasRenderingContext2D,
-  d: string,
-  fill: string | CanvasGradient,
-  edge?: string,
-  lw = 3,
-) {
-  const p = new Path2D(d)
-  ctx.fillStyle = fill
-  ctx.fill(p)
-  if (edge) {
-    ctx.strokeStyle = edge
-    ctx.lineWidth = lw
-    ctx.stroke(p)
-  }
-}
-
 // 1. 皇家红绒毛领披风（国王 & 圣诞）
 export function drawRoyalCape(ctx: CanvasRenderingContext2D, pose: CapePose, layer: 'back' | 'front') {
-  const wind = place(ctx, pose)
+  const wind = placeCape(ctx, pose)
   const edge = '#5c0e22'
   const back = layer === 'back'
   const velvet = dye(ctx, 0, -44, 0, 96, '#f73b4f', '#bd122e', '#6e0a24')
@@ -100,7 +61,7 @@ export function drawRoyalCape(ctx: CanvasRenderingContext2D, pose: CapePose, lay
 
 // 2. Nyan 彩虹糖霜拖尾披风
 export function drawRainbowCape(ctx: CanvasRenderingContext2D, pose: CapePose, layer: 'back' | 'front') {
-  const wind = place(ctx, pose)
+  const wind = placeCape(ctx, pose)
   const stripes = ['#ff6b8b', '#ffb042', '#ffe85e', '#62e09d', '#5eb6ff', '#b382ff']
   if (layer === 'back') {
     for (const side of sides) {
@@ -153,7 +114,7 @@ export function drawRainbowCape(ctx: CanvasRenderingContext2D, pose: CapePose, l
 
 // 3. 纯白圣光天使羽翼
 export function drawWingsCape(ctx: CanvasRenderingContext2D, pose: CapePose, layer: 'back' | 'front') {
-  const wind = place(ctx, pose)
+  const wind = placeCape(ctx, pose)
   const edge = '#697fa3'
   if (layer === 'back') {
     for (const side of sides) {
@@ -193,7 +154,7 @@ export function drawWingsCape(ctx: CanvasRenderingContext2D, pose: CapePose, lay
 
 // 4. 暗红小恶魔蝙蝠翼
 export function drawBatCape(ctx: CanvasRenderingContext2D, pose: CapePose, layer: 'back' | 'front') {
-  const wind = place(ctx, pose)
+  const wind = placeCape(ctx, pose)
   const edge = '#260b18'
   if (layer === 'back') {
     for (const side of sides) {
@@ -231,7 +192,7 @@ export function drawBatCape(ctx: CanvasRenderingContext2D, pose: CapePose, layer
 
 // 5. 星际宇航喷气背包
 export function drawJetpackCape(ctx: CanvasRenderingContext2D, pose: CapePose, layer: 'back' | 'front') {
-  const wind = place(ctx, pose)
+  const wind = placeCape(ctx, pose)
   const edge = '#344261'
   if (layer === 'back') {
     for (const side of sides) {

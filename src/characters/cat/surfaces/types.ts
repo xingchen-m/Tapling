@@ -20,7 +20,6 @@ export interface SurfaceState {
   alpha: number
   heat: number
   reduced: boolean
-  dark: boolean
 }
 
 export interface Surface {

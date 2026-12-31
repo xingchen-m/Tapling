@@ -52,7 +52,6 @@ async function mount() {
   function syncTheme() {
     const choice = getTheme()
     dark = choice === 'system' ? theme.matches : choice === 'dark'
-    document.documentElement.dataset.theme = choice
     document.documentElement.dataset.appearance = dark ? 'dark' : 'light'
   }
   const theme = matchMedia('(prefers-color-scheme: dark)')

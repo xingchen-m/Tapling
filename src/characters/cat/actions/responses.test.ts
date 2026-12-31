@@ -107,12 +107,12 @@ it('输入节奏触发短暂停顿、连续退格和长时间工作后的休息'
 it('连续抚摸逐渐蹭手，摸鼻子有独立反馈，键盘可立即打断', () => {
   const brain = new MascotBrain()
   for (let i = 0; i < 3; i++) {
-    brain.pet(0.8, 'cheek', -1)
+    brain.pet('cheek', -1)
     const touch = brain.update(0.25).touch!
     expect(touch.lean).toBeLessThan(0)
     expect(touch.cuddle > 0).toBe(i === 2)
   }
-  brain.pet(0.8, 'nose')
+  brain.pet('nose')
   expect(brain.update(0.25).expression).toBe('wide')
   brain.onInput({ type: 'keyDown', zone: 'rightTop' })
   expect(brain.update(0.02).touch).toBeUndefined()

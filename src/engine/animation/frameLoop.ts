@@ -1,4 +1,4 @@
-export interface BlinkState {
+interface BlinkState {
   time: number
   nextBlink: number
   progress: number

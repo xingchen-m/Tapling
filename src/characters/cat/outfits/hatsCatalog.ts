@@ -1,52 +1,14 @@
-import type { HatPose } from './hat'
+import { circle, dye, fillPath } from './paint'
+import { placeHat, type HatPose } from './hat'
 
 type Layer = 'back' | 'front'
-type Paint = string | CanvasGradient
 
 const limit = (v: number) => Math.max(-1, Math.min(1, v))
-
-function place(ctx: CanvasRenderingContext2D, pose: HatPose) {
-  ctx.save()
-  ctx.translate(pose.x, pose.y)
-  ctx.rotate(pose.tilt)
-  ctx.scale(pose.radius / 100, pose.radius / 100)
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
-}
-
-function dye(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, ...stops: string[]) {
-  const g = ctx.createLinearGradient(x0, y0, x1, y1)
-  stops.forEach((c, i) => g.addColorStop(i / Math.max(1, stops.length - 1), c))
-  return g
-}
-
-function fillPath(ctx: CanvasRenderingContext2D, d: string, fill: Paint, stroke?: string, width = 3) {
-  const p = new Path2D(d)
-  ctx.fillStyle = fill
-  ctx.fill(p)
-  if (stroke) {
-    ctx.strokeStyle = stroke
-    ctx.lineWidth = width
-    ctx.stroke(p)
-  }
-}
 
 function strokePath(ctx: CanvasRenderingContext2D, d: string, color: string, width: number) {
   ctx.strokeStyle = color
   ctx.lineWidth = width
   ctx.stroke(new Path2D(d))
-}
-
-function circle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: Paint, stroke?: string, lw = 2.4) {
-  ctx.beginPath()
-  ctx.arc(x, y, r, 0, Math.PI * 2)
-  ctx.fillStyle = fill
-  ctx.fill()
-  if (stroke) {
-    ctx.strokeStyle = stroke
-    ctx.lineWidth = lw
-    ctx.stroke()
-  }
 }
 
 function lining(ctx: CanvasRenderingContext2D, color: string, edge: string, lw = 3) {
@@ -55,7 +17,7 @@ function lining(ctx: CanvasRenderingContext2D, color: string, edge: string, lw =
 
 // 1. 鎏金宝石皇冠
 export function drawCrownHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
-  place(ctx, pose)
+  placeHat(ctx, pose)
   const edge = '#7d4a18'
   if (layer === 'back') {
     const inside = dye(ctx, 0, -45, 0, 10, '#801b2c', '#450d1d')
@@ -99,7 +61,7 @@ export function drawCrownHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer
 
 // 2. 发光猫耳电竞耳机
 export function drawHeadphonesHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
-  place(ctx, pose)
+  placeHat(ctx, pose)
   const edge = '#221e33'
   const glow = '#7be6ff'
   const pink = '#ff72b6'
@@ -182,7 +144,7 @@ export function drawHeadphonesHat(ctx: CanvasRenderingContext2D, pose: HatPose, 
 
 // 3. 立体大眼青蛙头套
 export function drawFrogHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
-  place(ctx, pose)
+  placeHat(ctx, pose)
   const edge = '#2c4f2b'
   if (layer === 'back') {
     lining(ctx, '#4f8241', edge, 3.2)
@@ -219,7 +181,7 @@ export function drawFrogHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer:
 
 // 4. 瓦楞纸箱头套（猫咪躲箱经典梗）
 export function drawBoxHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
-  place(ctx, pose)
+  placeHat(ctx, pose)
   const edge = '#5e3d24'
   if (layer === 'back') {
     fillPath(ctx, 'M-92 8 L-86 -58 L86 -58 L92 8 Q0 18 -92 8 Z', '#8f633b', edge, 3)
@@ -268,7 +230,7 @@ export function drawBoxHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: 
 
 // 5. 暗夜黑客连帽兜帽
 export function drawHoodHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
-  place(ctx, pose)
+  placeHat(ctx, pose)
   const edge = '#12101a'
   if (layer === 'back') {
     const deep = dye(ctx, 0, -54, 0, 22, '#3d3659', '#211c33')
@@ -303,7 +265,7 @@ export function drawHoodHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer:
 
 // 6. 航海草帽（经典红带）
 export function drawStrawHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
-  place(ctx, pose)
+  placeHat(ctx, pose)
   const edge = '#7d4d1b'
   if (layer === 'back') {
     const under = dye(ctx, -110, 0, 110, 0, '#c28336', '#7a4818', '#b87a30')
@@ -329,7 +291,7 @@ export function drawStrawHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer
 
 // 7. 午夜星月巫师帽
 export function drawWizardHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
-  place(ctx, pose)
+  placeHat(ctx, pose)
   const edge = '#211842'
   const bend = limit(pose.swing) * 14
   const lag = limit(pose.secondary ?? 0) * 10
@@ -376,7 +338,7 @@ export function drawWizardHat(ctx: CanvasRenderingContext2D, pose: HatPose, laye
 
 // 8. 悬浮金色圣光环
 export function drawHaloHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
-  place(ctx, pose)
+  placeHat(ctx, pose)
   const bob = pose.swing * 5
   ctx.translate(0, -52 + bob)
   ctx.save()
@@ -425,7 +387,7 @@ export function drawHaloHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer:
 // 9. 绯红小恶魔角
 export function drawHornsHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
   if (layer === 'back') return
-  place(ctx, pose)
+  placeHat(ctx, pose)
   const edge = '#3d0f1d'
   for (const side of [-1, 1]) {
     ctx.save()
@@ -446,7 +408,7 @@ export function drawHornsHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer
 
 // 10. 暴富财神官帽（双翅微颤）
 export function drawCaishenHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
-  place(ctx, pose)
+  placeHat(ctx, pose)
   const edge = '#691216'
   const wingFlap = limit(pose.swing) * 6 + limit(pose.secondary ?? 0) * 4
   if (layer === 'back') {
@@ -483,7 +445,7 @@ export function drawCaishenHat(ctx: CanvasRenderingContext2D, pose: HatPose, lay
 
 // 11. 米其林蓬松高顶厨师帽
 export function drawChefHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
-  place(ctx, pose)
+  placeHat(ctx, pose)
   const edge = '#696470'
   if (layer === 'back') {
     lining(ctx, '#e2e0e8', edge, 2.8)
@@ -512,7 +474,7 @@ export function drawChefHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer:
 
 // 12. 星际泡泡宇航头盔
 export function drawAstroHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
-  place(ctx, pose)
+  placeHat(ctx, pose)
   const edge = '#364463'
   if (layer === 'back') {
     // 后半圈宇航头盔壳体
@@ -570,7 +532,7 @@ export function drawAstroHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer
 
 // 13. 草莓奶油贝雷帽
 export function drawBeretHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
-  place(ctx, pose)
+  placeHat(ctx, pose)
   const edge = '#7c2b48'
   if (layer === 'back') {
     lining(ctx, '#c74870', edge, 3)
@@ -617,7 +579,7 @@ export function drawBeretHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer
 
 // 14. 星月长尾睡帽（带弹性绒球）
 export function drawSleepcapHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
-  place(ctx, pose)
+  placeHat(ctx, pose)
   const edge = '#3a4678'
   const bend = limit(pose.swing) * 14
   const lag = limit(pose.secondary ?? 0) * 10
@@ -670,7 +632,7 @@ export function drawSleepcapHat(ctx: CanvasRenderingContext2D, pose: HatPose, la
 
 // 15. 红白经典鸭舌帽（十万伏特 & 像素风百搭）
 export function drawCapHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
-  place(ctx, pose)
+  placeHat(ctx, pose)
   const edge = '#691820'
   if (layer === 'back') {
     lining(ctx, '#b82530', edge, 3)
@@ -695,7 +657,7 @@ export function drawCapHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: 
 
 // 16. 骷髅三角海盗帽
 export function drawPirateHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
-  place(ctx, pose)
+  placeHat(ctx, pose)
   const edge = '#1c1824'
   if (layer === 'back') {
     lining(ctx, '#2b2436', edge, 3)
@@ -735,7 +697,7 @@ export function drawPirateHat(ctx: CanvasRenderingContext2D, pose: HatPose, laye
 
 // 17. 万圣捣蛋南瓜帽
 export function drawPumpkinHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
-  place(ctx, pose)
+  placeHat(ctx, pose)
   const edge = '#6e2e0f'
   if (layer === 'back') {
     lining(ctx, '#b84b14', edge, 3)
@@ -765,7 +727,7 @@ export function drawPumpkinHat(ctx: CanvasRenderingContext2D, pose: HatPose, lay
 
 // 18. 葱色歌姬双马尾发饰耳机
 export function drawTwintailHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
-  place(ctx, pose)
+  placeHat(ctx, pose)
   const edge = '#1f4d52'
   const teal = dye(ctx, 0, -40, 0, 80, '#85f5ea', '#38d1c7', '#1c9e99')
   const sway = limit(pose.swing) * 8

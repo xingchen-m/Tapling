@@ -1,5 +1,4 @@
 import type { Look, Preset } from '../../shared/look'
-export { type Look, type Preset, slots, searchPresets, matches, lookOf } from '../../shared/look'
 
 export const defaultLook: Look = {
   skin: 'classic',

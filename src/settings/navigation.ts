@@ -22,14 +22,9 @@ export type Page = keyof typeof pages
 
 const subLabels: Partial<Record<Page, string>> = {
   kits: t('热门套装', 'Looks'),
-  skin: t('皮肤', 'Skins'),
-  outfit: t('装扮', 'Wardrobe'),
   effects: t('视觉特效', 'Effects'),
   traits: t('性格与动作', 'Actions'),
   paw: t('互动', 'Play'),
-  display: t('桌面显示', 'Display'),
-  tools: t('辅助工具', 'Tools'),
-  settings: t('通用设置', 'General'),
 }
 
 type Section = {

@@ -12,10 +12,6 @@ export class FixedPool<T> {
     return this.list.length
   }
 
-  get maxCapacity(): number {
-    return this.capacity
-  }
-
   hasActive(): boolean {
     return this.list.length > 0
   }
@@ -32,33 +28,16 @@ export class FixedPool<T> {
     this.list.push(item)
   }
 
-  /**
-   * 遍历所有活跃元素，回调返回 false 时就地移除。
-   * 当保序很重要时（例如粒子叠绘层级），使用原地压缩而非末尾交换。
-   */
-  forEachAlive(update: (item: T) => boolean, preserveOrder = true): void {
-    if (preserveOrder) {
-      let write = 0
-      for (let read = 0; read < this.list.length; read++) {
-        const item = this.list[read]
-        if (update(item)) {
-          if (write !== read) this.list[write] = item
-          write++
-        }
-      }
-      this.list.length = write
-      return
+  // 原地移除失效粒子，保持存活粒子的叠绘顺序。
+  forEachAlive(update: (item: T) => boolean): void {
+    let write = 0
+    for (let read = 0; read < this.list.length; read++) {
+      const item = this.list[read]
+      if (!update(item)) continue
+      if (write !== read) this.list[write] = item
+      write++
     }
-    let i = 0
-    while (i < this.list.length) {
-      const item = this.list[i]
-      if (update(item)) {
-        i++
-      } else {
-        const last = this.list.pop()!
-        if (i < this.list.length) this.list[i] = last
-      }
-    }
+    this.list.length = write
   }
 
   clear(): void {

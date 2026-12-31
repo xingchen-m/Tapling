@@ -7,6 +7,15 @@ export interface HatPose {
   secondary?: number
 }
 
+export function placeHat(ctx: CanvasRenderingContext2D, pose: HatPose) {
+  ctx.save()
+  ctx.translate(pose.x, pose.y)
+  ctx.rotate(pose.tilt)
+  ctx.scale(pose.radius / 100, pose.radius / 100)
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+}
+
 // 斗笠以檐口中心为原点、半径为 100。首次佩戴或绘制衣橱缩略图时才创建路径。
 function bambooPaths() {
   const ribs = new Path2D()
@@ -40,12 +49,7 @@ let paths: ReturnType<typeof bambooPaths> | undefined
 // 后檐先画，帽身和流苏随后盖住头顶。两次都在本体局部坐标中绘制，沿用相同的镜像和裁切。
 export function drawBambooHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: 'back' | 'front') {
   const hat = (paths ??= bambooPaths())
-  ctx.save()
-  ctx.translate(pose.x, pose.y)
-  ctx.rotate(pose.tilt)
-  ctx.scale(pose.radius / 100, pose.radius / 100)
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
+  placeHat(ctx, pose)
   if (layer === 'back') {
     const lining = ctx.createLinearGradient(-100, 0, 100, 0)
     lining.addColorStop(0, '#ac6e34')

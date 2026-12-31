@@ -1,6 +1,6 @@
 export const rhythmDuration = 2.4
 
-// 共用落爪时刻，按开演后经过的秒数采样。迟到的角色直接加入当前拍，不追补前面的动作。
+// 按预览开始后经过的秒数采样，跳帧时不补拍。
 const strikes = [0.32, 0.62, 1.02, 1.32, 1.62, 2]
 
 function smooth(value: number) {
@@ -25,8 +25,4 @@ export function sampleRhythm(elapsed: number) {
     left: Math.max(0, -beat),
     right: Math.max(0, beat),
   }
-}
-
-export function tailBeat(elapsed: number) {
-  return Math.abs(beatAt(elapsed - 0.12))
 }

@@ -1,47 +1,9 @@
-import type { ScarfPose } from './scarf'
-
-function place(ctx: CanvasRenderingContext2D, pose: ScarfPose) {
-  ctx.save()
-  ctx.translate(pose.x, pose.y)
-  ctx.rotate(pose.tilt)
-  ctx.scale(pose.radius / 100, pose.depth / 100)
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
-  return Math.max(-1, Math.min(1, (pose.tailY + 14) / 50))
-}
-
-function dye(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, ...stops: string[]) {
-  const g = ctx.createLinearGradient(x0, y0, x1, y1)
-  stops.forEach((c, i) => g.addColorStop(i / Math.max(1, stops.length - 1), c))
-  return g
-}
-
-function fillPath(ctx: CanvasRenderingContext2D, d: string, fill: string | CanvasGradient, edge?: string, lw = 3) {
-  const p = new Path2D(d)
-  ctx.fillStyle = fill
-  ctx.fill(p)
-  if (edge) {
-    ctx.strokeStyle = edge
-    ctx.lineWidth = lw
-    ctx.stroke(p)
-  }
-}
-
-function circle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, fill: string | CanvasGradient, edge?: string, lw = 2.6) {
-  ctx.beginPath()
-  ctx.arc(x, y, r, 0, Math.PI * 2)
-  ctx.fillStyle = fill
-  ctx.fill()
-  if (edge) {
-    ctx.strokeStyle = edge
-    ctx.lineWidth = lw
-    ctx.stroke()
-  }
-}
+import { circle, dye, fillPath } from './paint'
+import { placeScarf, type ScarfPose } from './scarf'
 
 // 1. 金铃铛红项圈（橘猫 / 英短经典）
 export function drawBellCollar(ctx: CanvasRenderingContext2D, pose: ScarfPose, layer: 'back' | 'front') {
-  const swing = place(ctx, pose)
+  const swing = placeScarf(ctx, pose)
   const edge = '#6e141c'
   if (layer === 'back') {
     fillPath(ctx, 'M-96 -8 C-72 -32 72 -32 96 -8', '#9c1b26', edge, 6)
@@ -80,7 +42,7 @@ export function drawBellCollar(ctx: CanvasRenderingContext2D, pose: ScarfPose, l
 
 // 2. 暴富大佬粗金链
 export function drawGoldChain(ctx: CanvasRenderingContext2D, pose: ScarfPose, layer: 'back' | 'front') {
-  const swing = place(ctx, pose)
+  const swing = placeScarf(ctx, pose)
   const edge = '#75440e'
   if (layer === 'back') {
     ctx.beginPath()
@@ -124,7 +86,7 @@ export function drawGoldChain(ctx: CanvasRenderingContext2D, pose: ScarfPose, la
 
 // 3. 职场/学院斜纹领带
 export function drawTie(ctx: CanvasRenderingContext2D, pose: ScarfPose, layer: 'back' | 'front') {
-  const swing = place(ctx, pose)
+  const swing = placeScarf(ctx, pose)
   const edge = '#1e273d'
   if (layer === 'back') {
     fillPath(ctx, 'M-96 -8 Q0 -28 96 -8', '#2a3759', edge, 5)
@@ -158,7 +120,7 @@ export function drawTie(ctx: CanvasRenderingContext2D, pose: ScarfPose, layer: '
 
 // 4. 精致大红蝴蝶结
 export function drawBowtie(ctx: CanvasRenderingContext2D, pose: ScarfPose, layer: 'back' | 'front') {
-  const swing = place(ctx, pose)
+  const swing = placeScarf(ctx, pose)
   const edge = '#6e162c'
   if (layer === 'back') {
     fillPath(ctx, 'M-96 -8 Q0 -26 96 -8', '#a31c3c', edge, 5)
@@ -196,7 +158,7 @@ export function drawBowtie(ctx: CanvasRenderingContext2D, pose: ScarfPose, layer
 
 // 5. 赛博发光颈环（Choker）
 export function drawChoker(ctx: CanvasRenderingContext2D, pose: ScarfPose, layer: 'back' | 'front') {
-  const swing = place(ctx, pose)
+  const swing = placeScarf(ctx, pose)
   const edge = '#161424'
   if (layer === 'back') {
     fillPath(ctx, 'M-96 -8 Q0 -26 96 -8', '#221e33', edge, 6)

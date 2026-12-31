@@ -1,6 +1,6 @@
 import { actor } from '../characters/registry'
 import { caps, capIndex } from '../engine/input/keys'
-import { appliedModeKey, controlsKey, keycapMode, changeControls, readControls, type ControlSwitch } from '../storage/controls'
+import { appliedModeKey, controlsKey, keycapMode, changeControls, readControls, type Controls, type ControlSwitch } from '../storage/controls'
 import type { MascotInputEvent, MouseButton } from '../shared/types'
 import { element, t, toggleRow } from './ui'
 
@@ -10,9 +10,8 @@ export interface Trial {
   stop(): void
 }
 
-function switches(parent: HTMLElement, options: [ControlSwitch, string][], refresh: () => void) {
+function switches(parent: HTMLElement, controls: Controls, options: [ControlSwitch, string][], refresh: () => void) {
   const group = element(parent, 'div', 'group')
-  const controls = readControls()
   for (const [id, name] of options)
     toggleRow(group, name, controls[id], (on) => {
       changeControls({ [id]: on })
@@ -21,15 +20,16 @@ function switches(parent: HTMLElement, options: [ControlSwitch, string][], refre
   return group
 }
 
-export function dailySettings(parent: HTMLElement, refresh: () => void) {
-  switches(parent, [['moments', t('日常彩蛋', 'Daily moments')]], refresh)
+export function dailySettings(parent: HTMLElement, controls: Controls, refresh: () => void) {
+  switches(parent, controls, [['moments', t('日常彩蛋', 'Daily moments')]], refresh)
   element(parent, 'p', 'hint', t('闲置自主动作开启时，每天挥爪一次，深夜会打哈欠，睡着后偶尔做梦。', 'With idle actions on, wave daily, yawn at night and sometimes dream.'))
 }
 
-export function feedbackSettings(parent: HTMLElement, refresh: () => void) {
+export function feedbackSettings(parent: HTMLElement, controls: Controls, refresh: () => void) {
   element(parent, 'h2', '', t('电脑桌特效', 'Computer desk effects'))
   switches(
     parent,
+    controls,
     [
       ['bubbles', t('浮动键帽', 'Floating keycaps')],
       ['ripple', t('键盘波纹', 'Keyboard ripples')],
@@ -39,7 +39,6 @@ export function feedbackSettings(parent: HTMLElement, refresh: () => void) {
     ],
     refresh,
   )
-  const controls = readControls()
   element(parent, 'h2', '', t('浮动键帽样式', 'Floating keycaps'))
   const colors = element(parent, 'div', 'segmented')
   for (const [i, label] of [t('随主题', 'Auto'), t('樱粉', 'Rose'), t('薄荷', 'Mint'), t('琥珀', 'Amber')].entries()) {
@@ -180,7 +179,7 @@ export function trialTools(parent: HTMLElement, trial: Trial, equip?: () => void
   }
 }
 
-export function devices(parent: HTMLElement, refresh: () => void, trial: Trial, equip?: () => void) {
+export function devices(parent: HTMLElement, controls: Controls, refresh: () => void, trial: Trial, equip?: () => void) {
   const cleanup = trialTools(parent, trial, equip)
   const config = element(parent, 'section', '')
   element(config, 'h2', '', t('键盘', 'Keyboard'))
@@ -190,7 +189,7 @@ export function devices(parent: HTMLElement, refresh: () => void, trial: Trial, 
     ['typing', t('退格问号和复制彩蛋', 'Backspace and copy reactions')],
     ['burst', t('速打火苗和停手擦汗', 'Typing flame and cooldown wipe')],
   )
-  switches(config, keyboard, refresh)
+  switches(config, controls, keyboard, refresh)
   const title = t('键帽显示模式', 'Keycap mode')
   element(config, 'h2', '', title)
   const tabs = element(config, 'div', 'segmented')
@@ -204,8 +203,7 @@ export function devices(parent: HTMLElement, refresh: () => void, trial: Trial, 
     ['game', t('游戏模式', 'Gaming'), t('显示 WASD、方向键、空格和 Esc，其余按键显示为圆点。', 'Show WASD, arrows, Space and Esc. Other keys appear as dots.')],
     ['letters', t('打字模式', 'Typing'), t('显示字母、数字、方向键、空格和 Esc。输入密码或共享屏幕前，请切回隐私模式。', 'Show letters, digits, arrows, Space and Esc. Switch to Privacy before entering passwords or sharing your screen.')],
   ] as const
-  function selectMode() {
-    const mode = keycapMode(readControls())
+  function selectMode(mode = keycapMode(readControls())) {
     const active = !windows && mode === 'letters' ? 'game' : mode
     const applied = localStorage.getItem(appliedModeKey)
     const pending = !!applied && applied !== 'off' && applied !== mode
@@ -231,7 +229,7 @@ export function devices(parent: HTMLElement, refresh: () => void, trial: Trial, 
       refresh()
     }
   }
-  selectMode()
+  selectMode(keycapMode(controls))
   element(config, 'h2', '', t('鼠标', 'Mouse'))
   const mouseControls: [ControlSwitch, string][] = [
     ['mouse', t('鼠标响应', 'Mouse response')],
@@ -239,8 +237,8 @@ export function devices(parent: HTMLElement, refresh: () => void, trial: Trial, 
     ['scroll', t('滚轮反馈', 'Scroll response')],
   ]
   if (actor.computer) mouseControls.push(['right', t('鼠标放在右侧', 'Mouse on the right')])
-  const mouse = switches(config, mouseControls, refresh)
-  if (actor.computer) slider(mouse, t('移动幅度', 'Travel'), 0, 100, readControls().travel, (value) => {
+  const mouse = switches(config, controls, mouseControls, refresh)
+  if (actor.computer) slider(mouse, t('移动幅度', 'Travel'), 0, 100, controls.travel, (value) => {
     changeControls({ travel: value })
     refresh()
   })

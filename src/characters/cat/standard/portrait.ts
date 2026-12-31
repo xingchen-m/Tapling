@@ -16,7 +16,7 @@ export interface Clothes {
   scarf: Wearable<ScarfPose> | null
 }
 
-export interface Expression {
+interface Expression {
   leftEye: number
   rightEye: number
   lookX: number

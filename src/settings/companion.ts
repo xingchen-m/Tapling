@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { changeControls, readControls } from '../storage/controls'
+import { changeControls, type Controls } from '../storage/controls'
 import { dayCount } from '../runtime/rhythm'
 import { element, t, toggleRow } from './ui'
 
@@ -7,8 +7,7 @@ export function dailyCountText() {
   return t('今日敲击 ', 'Today · ') + dayCount().toLocaleString() + t(' 次 · 仅在本机记录次数', ' keys · Local count only')
 }
 
-export function companionOptions(parent: HTMLElement) {
-  const controls = readControls()
+export function companionOptions(parent: HTMLElement, controls: Controls) {
   element(parent, 'h2', '', t('日常陪伴', 'Daily companion'))
   const group = element(parent, 'div', 'group')
   toggleRow(group, t('整点喝水提醒', 'Hourly water break'), controls.hourly, hourly => changeControls({ hourly }))

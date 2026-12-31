@@ -25,14 +25,8 @@ import {
   restoreDefaults,
   wardrobe,
 } from './preferences'
-import {
-  defaultLook,
-  matches,
-  presets,
-  PRESET_CATEGORIES,
-  searchPresets,
-  slots,
-} from '../characters/cat/presets'
+import { defaultLook, presets, PRESET_CATEGORIES } from '../characters/cat/presets'
+import { matches, searchPresets, slots } from '../shared/look'
 import { skins, registerCharacter, characters } from '../characters/registry'
 import { duck } from '../../examples/duck'
 import { readStation, restoreStation, chooseStation, equipComputer } from './stations'
@@ -188,8 +182,15 @@ it('自建衣橱按 ID 覆盖和删除，分享码只传递名称与穿搭', () 
   const other = importPreset(code)
   expect(other.id).not.toBe(item.id)
   expect(other.look).toEqual(updated.look)
+  toggleFavorite(other.id)
+  recordRecent(other.id)
+  expect(getFavorites()).toEqual([other.id, item.id])
+  expect(getRecent()).toEqual([other.id, item.id])
   deleteCustomPreset(item.id)
   expect(getCustomPresets()).toEqual([other])
+  expect(getRecent()).toEqual([other.id])
+  expect(getFavorites()).toEqual([other.id])
+  deleteCustomPreset(other.id)
   expect(getRecent()).toEqual([])
   expect(getFavorites()).toEqual([])
   expect(() => saveCustomPreset('', defaultLook)).toThrow()

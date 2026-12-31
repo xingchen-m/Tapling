@@ -1,7 +1,7 @@
 import type { PawPose } from '../actions/pastimes/art'
 import { pastimes } from '../actions/pastimes'
 import { PropArt } from '../actions/pastimes/art'
-import type { PastimeFrame } from '../brain'
+import type { PastimeFrame } from '../actions/pastimes/timeline'
 
 // 把道具局部坐标旋转到 P0 桌面。绘制和命中沿用同一组系数。
 const desk = { a: 213, b: 38, c: -38, d: 213, e: 299, f: 141 }

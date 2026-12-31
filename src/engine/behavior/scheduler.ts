@@ -22,8 +22,8 @@ const choices = {
     cooldown: 0,
   },
 } satisfies Record<string, Record<MascotPersonality, number> & { cooldown: number }>
-export type BehaviorIntent = keyof typeof choices
-export type BehaviorWeights = Partial<Record<BehaviorIntent, number>>
+type BehaviorIntent = keyof typeof choices
+type BehaviorWeights = Partial<Record<BehaviorIntent, number>>
 const intents = Object.keys(choices) as BehaviorIntent[]
 
 export class MascotBehavior {

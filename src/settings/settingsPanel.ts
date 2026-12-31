@@ -41,14 +41,6 @@ import { version } from '../../src-tauri/tauri.conf.json'
 import { lookOf, type Look, type Slot } from '../shared/look'
 
 const zh: Record<string, string> = {
-  // 性格
-  playful: '顽皮',
-  curious: '好奇',
-  laidBack: '慵懒',
-  lively: '活泼',
-  shy: '腼腆',
-  aloof: '高冷',
-  // 通用与特效色
   none: '无',
   classic: '经典',
   gold: '金色',
@@ -149,11 +141,6 @@ export function settingsPanel(
   inputSettings(input)
   const devicesPanel = element(input, 'div', '')
   let stopTrial: (() => void) | undefined
-  function configureDevices() {
-    devicesPanel.replaceChildren()
-    const equip = equipComputer(changed)
-    stopTrial = devices(devicesPanel, refresh, trial, equip)
-  }
   const showStartup = startupSettings()
   const shortcuts = shortcutSettings()
 
@@ -241,7 +228,8 @@ export function settingsPanel(
         characterPage(content, changed)
         break
       case 'input':
-        configureDevices()
+        devicesPanel.replaceChildren()
+        stopTrial = devices(devicesPanel, value.controls, refresh, trial, equipComputer(changed))
         break
       case 'stations':
         stopTrial = stationPage(content, {
@@ -338,7 +326,8 @@ export function settingsPanel(
           const traits = group(t('性格气质', 'Temperament'))
           traits.classList.add('choices')
           for (const id of actor.personalities) {
-            const name = t(zh[id] ?? id, MASCOT_PERSONALITIES[id].name)
+            const spec = MASCOT_PERSONALITIES[id]
+            const name = t(spec.name, spec.english)
             const button = action(traits, name, () => {
               select('personality', id)
               if (actor.moves.some((move) => move.id === 'manner')) preview('manner')
@@ -368,7 +357,7 @@ export function settingsPanel(
           ),
           'surprises',
         )
-        if (Object.hasOwn(actor.options, 'autonomous')) dailySettings(content, refresh)
+        if (Object.hasOwn(actor.options, 'autonomous')) dailySettings(content, value.controls, refresh)
         if (actor.moves.length) {
           const moves = group(t('招牌动作预览', 'Preview moves'))
           moves.classList.add('choices')
@@ -401,11 +390,11 @@ export function settingsPanel(
         element(content, 'p', 'hint', actor.computer
           ? t('关闭后保留按键亮起和落爪，隐藏粒子、浮动键帽和所有彩蛋。', 'Off keeps key lighting and paw presses, hiding particles, floating keys and special moments.')
           : t('关闭后隐藏粒子和特效彩蛋。', 'Off hides particles and special effects.'))
-        if (actor.computer) feedbackSettings(content, refresh)
+        if (actor.computer) feedbackSettings(content, value.controls, refresh)
         break
       }
       case 'tools':
-        companionOptions(content)
+        companionOptions(content, value.controls)
         break
       case 'display':
         displaySettings(content, refresh, changed)

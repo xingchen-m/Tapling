@@ -1,4 +1,5 @@
-import type { HatPose } from './hat'
+import { dye } from './paint'
+import { placeHat, type HatPose } from './hat'
 import { ScarfMotion } from './scarf'
 
 type Layer = 'back' | 'front'
@@ -58,21 +59,6 @@ function bead(ctx: CanvasRenderingContext2D, x: number, y: number, radius: numbe
   ctx.fill()
 }
 
-function dye(ctx: CanvasRenderingContext2D, top: number, bottom: number, ...colors: string[]) {
-  const wash = ctx.createLinearGradient(0, top, 0, bottom)
-  colors.forEach((color, i) => wash.addColorStop(i / (colors.length - 1), color))
-  return wash
-}
-
-function place(ctx: CanvasRenderingContext2D, pose: HatPose) {
-  ctx.save()
-  ctx.translate(pose.x, pose.y)
-  ctx.rotate(pose.tilt)
-  ctx.scale(pose.radius / 100, pose.radius / 100)
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
-}
-
 function lining(ctx: CanvasRenderingContext2D, color: string, edge: string) {
   fill(ctx, 'M-99 0Q-95 -27 0 -25Q95 -27 99 0C90 13 -90 13 -99 0Z', color, edge)
 }
@@ -89,7 +75,7 @@ function santaFold(ctx: CanvasRenderingContext2D, pose: HatPose, wool: Paint) {
   ctx.lineTo(x + 5, y + 4)
   ctx.quadraticCurveTo(-67, -56 + 8 * bend, -49, -51)
   ctx.quadraticCurveTo(-22, -60, 30, -49)
-  ctx.fillStyle = dye(ctx, -73, -32, '#ff7560', '#e82931', '#99162c')
+  ctx.fillStyle = dye(ctx, 0, -73, 0, -32, '#ff7560', '#e82931', '#99162c')
   ctx.fill()
   ctx.strokeStyle = '#91172b'
   ctx.lineWidth = 2.8
@@ -110,15 +96,15 @@ function santaFold(ctx: CanvasRenderingContext2D, pose: HatPose, wool: Paint) {
 }
 
 export function drawSantaHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer: Layer) {
-  place(ctx, pose)
+  placeHat(ctx, pose)
   if (layer === 'back') {
     lining(ctx, '#c5cedc', '#936663')
   } else {
-    const velvet = dye(ctx, -67, -12, '#ff533f', '#df1927', '#97142c')
+    const velvet = dye(ctx, 0, -67, 0, -12, '#ff533f', '#df1927', '#97142c')
     fill(ctx, 'M-93 -10C-85 -47 -61 -64 -40 -66Q-14 -74 26 -51C54 -37 72 -45 95 -12Z', velvet, '#8c1c25')
     fill(ctx, 'M-77 -18Q-52 -53 -12 -50Q-46 -44 -58 -17M4 -34Q29 -20 72 -22L76 -16L6 -18Z', '#920e287a')
     fill(ctx, 'M-44 -27Q-34 -44 4 -48Q-23 -39 -28 -31Z', '#ff927187')
-    const wool = dye(ctx, -21, 6, '#fffefa', '#fff3dc', '#b2c3db')
+    const wool = dye(ctx, 0, -21, 0, 6, '#fffefa', '#fff3dc', '#b2c3db')
     fill(
       ctx,
       'M-98 0Q-104 -14 -90 -17Q-83 -24 -72 -21Q-65 -28 -51 -24Q-35 -31 -22 -26Q-12 -32 3 -27Q15 -32 28 -26Q39 -29 51 -23Q64 -26 73 -20Q83 -22 90 -16Q103 -13 99 0Q93 6 84 0Q71 3 64 -4Q52 0 43 -6Q30 -2 20 -7Q9 -3 1 -7Q-10 -2 -21 -7Q-39 -3 -43 -6Q-53 -1 -63 -4Q-75 2 -83 0Q-92 6 -98 0Z',

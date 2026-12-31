@@ -9,6 +9,16 @@ export interface CapePose {
   thrust?: number
 }
 
+export function placeCape(ctx: CanvasRenderingContext2D, pose: CapePose) {
+  ctx.save()
+  ctx.translate(pose.x, pose.y)
+  ctx.rotate(pose.tilt)
+  ctx.scale(pose.radius / 100, pose.depth / 100)
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  return Math.max(-1, Math.min(1, pose.flutter))
+}
+
 // 单侧羽片以领口为原点。后摆随风展开，肩片和玉扣始终缝在领口上。
 function capePaths() {
   return {
@@ -33,12 +43,7 @@ let paths: ReturnType<typeof capePaths> | undefined
 
 export function drawTealCape(ctx: CanvasRenderingContext2D, pose: CapePose, layer: 'back' | 'front') {
   const cape = (paths ??= capePaths())
-  ctx.save()
-  ctx.translate(pose.x, pose.y)
-  ctx.rotate(pose.tilt)
-  ctx.scale(pose.radius / 100, pose.depth / 100)
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
+  placeCape(ctx, pose)
   const back = layer === 'back'
   const silk = ctx.createLinearGradient(0, -10, 0, back ? 80 : 44)
   silk.addColorStop(0, back ? '#1c9381' : '#62d2b9')

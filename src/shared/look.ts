@@ -25,7 +25,7 @@ export function matches(a: Look, b: Look) {
   return a.skin === b.skin && slots.every((slot) => a[slot] === b[slot])
 }
 
-export interface Library {
+interface Library {
   favorites: readonly string[]
   recent: readonly string[]
   custom: readonly Preset[]

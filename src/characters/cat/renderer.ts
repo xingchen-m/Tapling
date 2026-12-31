@@ -5,7 +5,6 @@ import type { WorkCue } from './actions/working'
 import type { Moment } from './actions/moments'
 import type { MascotSnapshot } from './brain'
 import type { MascotVfx } from './effects'
-import { getPalette } from '../../engine/render/palette'
 import { capIndex } from '../../engine/input/keys'
 import { Computer } from './desktop/controller'
 import type { StationMode } from '../../shared/stations'
@@ -86,7 +85,7 @@ export function renderMascotScene(
     play.spring *= 0.2
     play.side *= 0.2
   }
-  const stage = surface(atlas, { desk, mode, play, device, alpha, heat: snap.comboHeat, reduced, dark })
+  const stage = surface(atlas, { desk, mode, play, device, alpha, heat: snap.comboHeat, reduced })
   const intent = resolveIntent(snap, moment, dragActive)
   const holding = intent.left === 'grip'
   const pastime = !dragActive && (holding || snap.pastime?.returning) ? snap.pastime : undefined
@@ -138,7 +137,7 @@ export function renderMascotScene(
     ctx.scale(224, 224)
     if (surprise) drawSurprise(ctx, surprise)
     if (moment) paintMoment(ctx, moment, new DOMMatrix(), alpha)
-    vfx.renderFront(ctx, getPalette(dark), dark, outfit?.ink ?? 'classic')
+    vfx.renderFront(ctx, dark, outfit?.ink ?? 'classic')
   }
   ctx.restore()
   return hitTest({ ...projection, body, flipped, surface: stage, left, right, hat: clothes.hat, prop, bend: torso })

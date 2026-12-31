@@ -144,7 +144,7 @@ it('连续打字时摸头只改变表情，按键、连击和正在操作的手�
   const { type, tick, send, brain, director } = replay()
   type(14)
   send({ type: 'keyDown', zone: 'rightMid' })
-  brain.pet(0.8)
+  brain.pet()
   const frame = tick(90)
   expect(frame.expression).toBe('happy')
   expect(frame.touch?.cuddle).toBe(0)
@@ -307,7 +307,7 @@ it('深夜哈欠闭眼张嘴，鼠标按下立即收爪，睡醒时键帽先亮�
 
 it('摸头未结束时即使光标停在头顶也不再触发第二个躲藏动作', () => {
   const { brain, tick } = replay({ personality: 'aloof' })
-  brain.pet(1)
+  brain.pet()
   brain.setPointer(0, -0.18, true)
   tick(20)
   tick(340)

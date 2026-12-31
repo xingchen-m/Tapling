@@ -92,7 +92,7 @@ export function handFor(label: 'left' | 'right', target: HandTarget, plan: HandP
 
 // 双爪桌面的左手沿用 P0 的完整弧线，只把面板落点映射到已验证的鼠标行程。
 // 桌沿方向控制横向位移，纵深控制探手量。外侧按键由键光指示，不拉直肩根。
-export function strikePose({ x, y }: Point) {
+function strikePose({ x, y }: Point) {
   const lateral = x - 158
   const depth = y - rim(x) - 40
   return {

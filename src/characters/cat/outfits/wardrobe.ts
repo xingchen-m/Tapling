@@ -39,10 +39,9 @@ import {
   drawTie,
 } from './neckwearCatalog'
 import type { MascotOutfit } from '../../../shared/types'
-import type { WardrobeSeason } from './season'
+import type { Slot } from '../../../shared/look'
 
-export type Slot = keyof MascotOutfit
-type Item = { name: string; season?: WardrobeSeason }
+type Item = { name: string }
 type Catalog<S extends Slot, T> = Record<Exclude<MascotOutfit[S], 'none'>, Item & T>
 type Choice<S extends Slot> = Item & { id: MascotOutfit[S] }
 
@@ -108,11 +107,11 @@ export const capes: Catalog<'cape', Drape & { draw: typeof drawTealCape }> = {
 function choices<Id extends string>(items: Record<Id, Item>, empty: string) {
   return [
     { id: 'none' as const, name: empty },
-    ...(Object.keys(items) as Id[]).map((id) => ({ id, ...items[id] })),
+    ...(Object.keys(items) as Id[]).map((id) => ({ id, name: items[id].name })),
   ]
 }
 
-const wardrobe: { [S in Slot]: readonly Choice<S>[] } = {
+export const wardrobe: { [S in Slot]: readonly Choice<S>[] } = {
   hat: choices(hats, 'No hat'),
   face: choices(
     {
@@ -144,14 +143,4 @@ const wardrobe: { [S in Slot]: readonly Choice<S>[] } = {
     { id: 'hacker', name: 'Terminal' },
     { id: 'mahjong', name: 'Tea table' },
   ],
-}
-
-export function wardrobeChoices<S extends Slot>(slot: S, season?: WardrobeSeason): readonly Choice<S>[] {
-  const items: readonly Choice<S>[] = wardrobe[slot]
-  if (!season) return items
-  return [
-    items[0],
-    ...items.filter((item) => item.season === season),
-    ...items.slice(1).filter((item) => item.season !== season),
-  ]
 }

@@ -1,6 +1,5 @@
 import { cat } from './cat/definition'
 import type { CharacterDefinition } from './contract'
-export type { CharacterDefinition } from './contract'
 
 export const defaultCharacter = 'cat'
 export const characters: Record<string, CharacterDefinition> = { cat }

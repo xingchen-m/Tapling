@@ -16,7 +16,7 @@ function setup(desk: Device) {
     brain,
     frame: () => variantSurface({
       desk, device: idle, play: playPose(brain.snapshot(), false),
-      heat: 0, dark: false, alpha: 1, reduced: false,
+      heat: 0, alpha: 1, reduced: false,
     }),
   }
 }

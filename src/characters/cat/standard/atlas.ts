@@ -2,7 +2,6 @@
 import { frames } from './atlas.json'
 
 export type Rect = typeof frames.body
-export type Sprite = keyof typeof frames
 export type Ctx = CanvasRenderingContext2D
 
 export function sheet(width: number, height: number, read = false) {

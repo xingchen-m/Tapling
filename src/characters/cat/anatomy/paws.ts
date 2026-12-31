@@ -88,10 +88,10 @@ export class CatPaws {
 }
 
 function stroke(age: number, held: boolean, beat: number) {
-  if (age < 0) return { press: 0, rebound: 0, flash: false }
+  if (age < 0) return { press: 0, rebound: 0 }
   const press = held || age < contactTime ? 1 : beat
   const rebound = age >= 0.3 ? 0 : Math.sin(Math.PI * limit((age - 0.085) / 0.215))
-  return { press, rebound: held ? 0 : rebound, flash: age < 0.09 || beat > 0.6 }
+  return { press, rebound: held ? 0 : rebound }
 }
 
 export function playPose(snap: MascotSnapshot, reduced: boolean) {
@@ -102,24 +102,20 @@ export function playPose(snap: MascotSnapshot, reduced: boolean) {
   const impact = Math.max(left.press, right.press)
   const spring = Math.max(left.rebound, right.rebound)
   const side = right.press - left.press
-  const motion = reduced ? 0 : 1
   return {
     left,
     right,
     impact,
-    pianoKey: snap.pianoKey,
     leftKey: snap.leftKey,
     rightKey: snap.rightKey,
-    pressure: snap.pressure,
     discAngle: reduced ? 0 : snap.discAngle,
     wave: reduced ? 0 : Math.min(1, snap.comboHeat * 1.1 + snap.pressure * 0.3),
     sweep: snap.sweep,
     spring,
     side,
-    motion,
     x: play.x,
     y: play.y,
   }
 }
 
-export type PlayPose = NonNullable<ReturnType<typeof playPose>>
+export type PlayPose = ReturnType<typeof playPose>

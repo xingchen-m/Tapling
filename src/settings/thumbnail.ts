@@ -3,10 +3,8 @@ import { thumbnailLimit } from '../engine/performance'
 import { getPerformanceProfile } from '../storage/preferences'
 import { action, element, icon } from './ui'
 import type { Look } from '../shared/look'
-
 import type { Framing } from '../characters/contract'
 import type { StationMode } from '../shared/stations'
-export type { Framing } from '../characters/contract'
 
 const cache = new Map<string, HTMLCanvasElement>()
 let limit = thumbnailLimit(getPerformanceProfile(), navigator.hardwareConcurrency)

@@ -5,12 +5,16 @@ import type { ComputerFrame } from './controller'
 import type { HandTarget, Surface } from '../surfaces/types'
 import { inPanel, plane, rim, slope } from '../surfaces/plane'
 
-export type FullDesk = 'rose' | 'office' | 'gaming' | 'terminal'
-export function isFullDesk(id?: MascotDesk): id is FullDesk {
-  return id === 'rose' || id === 'office' || id === 'gaming' || id === 'terminal'
+export const computers = ['rose', 'computer', 'office', 'gaming', 'terminal'] as const satisfies readonly MascotDesk[]
+type ComputerDesk = (typeof computers)[number]
+export type FullDesk = Exclude<ComputerDesk, 'computer'>
+
+export function isComputer(id?: MascotDesk): id is ComputerDesk {
+  return computers.some(desk => desk === id)
 }
-export function isComputer(id?: MascotDesk): id is 'computer' | FullDesk {
-  return id === 'computer' || isFullDesk(id)
+
+export function isFullDesk(id?: MascotDesk): id is FullDesk {
+  return id !== 'computer' && isComputer(id)
 }
 
 // 14 个逻辑列、五排键帽。以猫咪视角建模，键盘翻面时抵消外层镜像，字形与方向保持一致。

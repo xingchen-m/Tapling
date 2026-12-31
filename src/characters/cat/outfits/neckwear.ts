@@ -1,23 +1,8 @@
-import type { ScarfPose } from './scarf'
-
-function place(ctx: CanvasRenderingContext2D, pose: ScarfPose) {
-  ctx.save()
-  ctx.translate(pose.x, pose.y)
-  ctx.rotate(pose.tilt)
-  ctx.scale(pose.radius / 100, pose.depth / 100)
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
-  return Math.max(-1, Math.min(1, (pose.tailY + 14) / 50))
-}
+import { stroke } from './paint'
+import { placeScarf, type ScarfPose } from './scarf'
 
 function liftTail(ctx: CanvasRenderingContext2D, slope: number) {
   ctx.transform(1, -slope, 0, 1, 0, -80 * slope)
-}
-
-function stroke(ctx: CanvasRenderingContext2D, path: Path2D, color: string, width: number) {
-  ctx.strokeStyle = color
-  ctx.lineWidth = width
-  ctx.stroke(path)
 }
 
 function fill(ctx: CanvasRenderingContext2D, path: Path2D, color: string | CanvasGradient, edge?: string) {
@@ -52,7 +37,7 @@ let knot: ReturnType<typeof knotPaths> | undefined
 
 export function drawKnotScarf(ctx: CanvasRenderingContext2D, pose: ScarfPose, layer: 'back' | 'front') {
   const art = (knot ??= knotPaths(ctx))
-  const swing = place(ctx, pose)
+  const swing = placeScarf(ctx, pose)
   if (layer === 'back') {
     fill(ctx, art.lining, '#751130', '#711326')
   } else {
@@ -102,7 +87,7 @@ let plaid: ReturnType<typeof plaidPaths> | undefined
 
 export function drawPlaidScarf(ctx: CanvasRenderingContext2D, pose: ScarfPose, layer: 'back' | 'front') {
   const art = (plaid ??= plaidPaths())
-  const swing = place(ctx, pose)
+  const swing = placeScarf(ctx, pose)
   if (layer === 'back') {
     fill(ctx, art.lining, '#416595', '#304968')
     liftTail(ctx, 0.2 * swing)

@@ -1,3 +1,4 @@
+import { isFullDesk } from '../desktop/computer'
 import { arcade, turntables } from './console'
 import { keyboardSurface } from './keyboard'
 import { tea } from './tea'
@@ -6,12 +7,8 @@ import type { Surface, SurfaceState } from './types'
 
 export function variantSurface(state: SurfaceState): Surface {
   const { desk } = state
+  if (isFullDesk(desk)) return workstation(state, desk)
   switch (desk) {
-    case 'office':
-    case 'gaming':
-    case 'terminal':
-    case 'rose':
-      return workstation(state, desk)
     case 'piano':
     case 'rgb':
     case 'hacker':

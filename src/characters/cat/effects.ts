@@ -7,7 +7,6 @@ import { ScarfMotion } from './outfits/scarf'
 import type { MascotAppearance } from '../../shared/types'
 import { hearts } from '../../engine/effects/colors'
 import type { VfxEvent } from './brain'
-import type { Palette } from '../../engine/render/palette'
 let heart: Path2D | undefined
 interface GlyphFloat {
   x: number
@@ -108,7 +107,7 @@ export class MascotVfx {
     this.bursts.clear()
     this.glyphs.clear()
   }
-  renderFront(ctx: CanvasRenderingContext2D, pal: Palette, dark: boolean, ink: MascotAppearance['ink']) {
+  renderFront(ctx: CanvasRenderingContext2D, dark: boolean, ink: MascotAppearance['ink']) {
     if (this.bursts.count) this.bursts.draw(ctx)
     for (const g of this.glyphs.items()) {
       const p = g.age / g.life
@@ -126,7 +125,7 @@ export class MascotVfx {
         )
         ctx.fill(heart)
       } else {
-        ctx.fillStyle = dark ? '#FFFFFF' : pal.ink
+        ctx.fillStyle = dark ? '#FFFFFF' : '#191716'
         ctx.strokeStyle = dark ? 'rgba(12,12,16,0.9)' : 'rgba(255,255,255,0.9)'
         ctx.lineWidth = 0.032
         ctx.lineJoin = 'round'

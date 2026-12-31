@@ -2,7 +2,7 @@ import { actor, skins, wardrobe } from '../characters/registry'
 import type { StationMode } from '../shared/stations'
 import { matches, type Look } from '../shared/look'
 
-export type ShuffleMode = 'popular' | 'mix'
+type ShuffleMode = 'popular' | 'mix'
 export function randomLook(current: Look, mode: ShuffleMode = 'popular', rng = Math.random): Look {
   const pick = <T>(items: readonly T[]) => items[Math.floor(rng() * items.length)]
   const other = actor.presets.filter((item) => !matches(item.look, current))

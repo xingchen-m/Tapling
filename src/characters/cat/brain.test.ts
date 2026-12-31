@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rhythmDuration, tailBeat } from './actions/rhythm'
+import { rhythmDuration } from './actions/rhythm'
 import { MascotBrain, tapMascot } from './brain'
 import { capIndex } from '../../engine/input/keys'
 import { resolveIntent } from './actions/intent'
@@ -12,10 +12,12 @@ describe('MascotBrain', () => {
     const brain = new MascotBrain()
     brain.onInput({ type: 'mouseDown', button })
     brain.update(1)
-    expect(brain.playRhythm()).toBe(false)
+    brain.preview('rhythm')
+    expect(brain.update(0).activity).toBeNull()
     brain.onInput({ type: 'mouseUp', button })
-    brain.update(1)
-    expect(brain.playRhythm()).toBe(true)
+    expect(brain.update(1).activity).toBeNull()
+    brain.preview('rhythm')
+    expect(brain.update(0).activity?.kind).toBe('rhythm')
   })
 
   it('returns from drawing on the first key without replaying the interrupted activity', () => {
@@ -31,24 +33,24 @@ describe('MascotBrain', () => {
     expect(brain.update(1).pastime).toBeUndefined()
   })
 
-  it('joins the current beat without typing or replaying beats after interruption', () => {
+  it('节奏预览按时左右落爪，不计入输入，被打断后不补拍', () => {
     const brain = new MascotBrain()
-    expect(brain.playRhythm(0.32)).toBe(true)
-    const first = brain.update(0)
+    brain.preview('rhythm')
+    const first = brain.update(0.32)
     expect(first.activity).toMatchObject({ kind: 'rhythm', frame: { left: 1, right: 0 } })
-    expect(tailBeat(0.32)).toBe(0)
-    expect(tailBeat(0.44)).toBeCloseTo(1)
     const second = brain.update(0.3)
     expect(second.activity).toMatchObject({ kind: 'rhythm', frame: { left: 0, right: 1 } })
-    expect(second).toMatchObject({ cps: 0, comboHeat: 0 })
+    expect(second).toMatchObject({ strikeId: 0, comboHeat: 0 })
     expect(brain.drainVfx()).toEqual([])
     brain.onInput({ type: 'keyDown', zone: 'leftTop' })
     expect(brain.update(0).activity).toBeNull()
     expect(brain.update(0.5).activity).toBeNull()
-    expect(brain.playRhythm(rhythmDuration)).toBe(false)
-    expect(brain.playRhythm()).toBe(false)
+    brain.preview('rhythm')
     brain.onInput({ type: 'keyUp', zone: 'leftTop' })
-    expect(brain.playRhythm()).toBe(true)
+    expect(brain.update(0).activity).toBeNull()
+    brain.preview('rhythm')
+    expect(brain.update(0).activity?.kind).toBe('rhythm')
+    expect(brain.update(rhythmDuration + 0.01).activity).toBeNull()
   })
 
   it.each(['space', 'enter'] as const)('双爪响应 %s 和长按', (zone) => {
@@ -112,7 +114,7 @@ describe('MascotBrain', () => {
   it('摸头、近距离躲藏、眼神和击掌可以独立关闭', () => {
     const b = new MascotBrain()
     b.configure({ ...interactionDefaults, petting: false, peekaboo: false, follow: false, highFive: false })
-    b.pet(1)
+    b.pet()
     expect(b.drainVfx()).toEqual([])
     b.setPointer(0.3, 0, true)
     b.update(0.1)
@@ -132,23 +134,40 @@ describe('MascotBrain', () => {
     v.update(2)
     expect(v.hasActive()).toBe(false)
   })
-  it('measures rolling typing speed without auto-repeat and cools after a burst', () => {
+  it('长按重复不增加连击热度，速打停下后表情恢复', () => {
     const brain = new MascotBrain()
     for (let i = 0; i < 10; i++) {
       brain.onInput({ type: 'keyDown', zone: 'rightMid' })
       brain.update(0.08)
     }
+    const before = brain.snapshot()
     brain.onInput({ type: 'keyDown', zone: 'rightMid', repeat: true })
     const fast = brain.update(0)
-    expect(fast).toMatchObject({ cps: 5, wpm: 60, expression: 'focus' })
+    expect(fast).toMatchObject({ comboHeat: before.comboHeat, strikeId: before.strikeId, expression: 'focus' })
     expect(fast.comboHeat).toBeGreaterThan(0.65)
     expect(fast.comboHeat).toBeLessThanOrEqual(1)
     const cooling = brain.update(1.5)
-    expect(cooling.cps).toBeGreaterThan(0)
-    expect(cooling.cps).toBeLessThan(fast.cps)
     expect(cooling.comboHeat).toBeLessThan(fast.comboHeat)
     expect(cooling.expression).toBe('normal')
-    expect(brain.update(5)).toMatchObject({ cps: 0, wpm: 0, expression: 'normal' })
+    expect(brain.update(5).comboHeat).toBeLessThan(0.01)
+  })
+
+  it('连击间隔只看上一次有效按键，释放输入后重新起算', () => {
+    const brain = new MascotBrain()
+    const key = { type: 'keyDown', zone: 'leftMid' } as const
+    brain.onInput(key)
+    const initial = brain.snapshot().comboHeat
+    brain.update(0.3)
+    brain.onInput({ ...key, repeat: true })
+    const paused = brain.update(0.06).comboHeat
+    brain.onInput(key)
+    expect(brain.snapshot().comboHeat - paused).toBeCloseTo(initial)
+    const recent = brain.update(0.1).comboHeat
+    brain.onInput(key)
+    expect(brain.snapshot().comboHeat - recent).toBeGreaterThan(initial)
+    brain.releaseInput()
+    brain.onInput(key)
+    expect(brain.snapshot().comboHeat).toBe(initial)
   })
 
   it('wakes on a short key press after skipped draws and snapshots without advancing time', () => {
@@ -205,7 +224,7 @@ describe('MascotBrain', () => {
   it('wakes on touch and restarts the idle timer', () => {
     const brain = new MascotBrain()
     brain.update(45)
-    brain.pet(1)
+    brain.pet()
     expect(brain.update(0).expression).toBe('wide')
     brain.update(90)
     brain.poke(0, 0)
@@ -225,13 +244,16 @@ describe('MascotBrain', () => {
     expect(brain.drainVfx().at(-1)).toMatchObject({ type: 'bubble', x: 0.1, y: -0.3 })
     expect(brain.update(2.19).expression).toBe('dizzy')
     expect(brain.update(0.02).expression).toBe('normal')
-    brain.pet(0.5)
+    brain.pet()
     const first = brain.update(0)
     expect(first.expression).toBe('happy')
     expect(brain.drainVfx()).toMatchObject([{ type: 'heart' }])
-    brain.pet(0.5)
-    expect(brain.update(0).affection).toBeGreaterThan(first.affection)
-    expect(brain.update(1).expression).toBe('normal')
+    brain.pet()
+    expect(brain.drainVfx()).toMatchObject([{ type: 'heart' }])
+    const rubbing = brain.update(1)
+    expect(rubbing.touch!.lean).toBeGreaterThan(0)
+    expect(rubbing.expression).toBe('normal')
+    expect(brain.update(1).touch).toBeUndefined()
   })
 
   it('clamps drag velocity and clears all transient state on reset and disposal', () => {
@@ -245,7 +267,7 @@ describe('MascotBrain', () => {
     brain.setDragging(true)
     expect(brain.update(0.5).activity).toBeNull()
     brain.setDragging(false)
-    brain.pet(1)
+    brain.pet()
     for (let i = 0; i < 3; i++) brain.poke(0, 0)
     brain.onInput({ type: 'mod', active: true })
     brain.onInput({ type: 'mouseDown', button: 'left' })
@@ -428,10 +450,10 @@ describe('桌面连击', () => {
 
   it('连续蹭脸换侧时接续上一帧，松键后不会继续旧的身体动作', () => {
     const brain = new MascotBrain()
-    for (let i = 0; i < 3; i++) brain.pet(0.9, 'cheek', -1)
+    for (let i = 0; i < 3; i++) brain.pet('cheek', -1)
     const before = brain.update(0.7).touch!
     expect(before.cuddle).toBeGreaterThan(0.5)
-    brain.pet(0.9, 'cheek', 1)
+    brain.pet('cheek', 1)
     expect(brain.update(0).touch).toEqual(before)
     expect(brain.update(0.2).touch!.lean).toBeGreaterThan(0)
     brain.onInput({ type: 'keyDown', zone: 'leftBot' })
@@ -445,7 +467,7 @@ describe('桌面连击', () => {
   it('拥抱被打字打断后只留下脸部互动，不覆盖键盘或鼠标', () => {
     const brain = new MascotBrain()
     brain.configure({ ...interactionDefaults, desk: 'computer' })
-    for (let i = 0; i < 3; i++) brain.pet(0.8, 'cheek')
+    for (let i = 0; i < 3; i++) brain.pet('cheek')
     expect(brain.update(0.2).touch!.cuddle).toBeGreaterThan(0)
     brain.onInput({ type: 'keyDown', zone: 'leftMid' })
     const typing = brain.update(0.01)
@@ -509,7 +531,7 @@ describe('桌面连击', () => {
       fx = new MascotVfx()
     brain.setEffectsEnabled(false)
     brain.tapPlay(0)
-    brain.pet(1)
+    brain.pet()
     brain.poke(0, 0)
     const snap = brain.update(0.01)
     fx.react(snap, { effects: 'off', vfxTheme: 'matrix' }, false)
@@ -518,7 +540,7 @@ describe('桌面连击', () => {
     expect(brain.drainVfx()).toEqual([])
     brain.setEffectsEnabled(true)
     brain.setMotionEnabled(false)
-    brain.pet(1)
+    brain.pet()
     brain.tapPlay(0.3)
     fx.react(brain.update(0.01), { effects: 'full', vfxTheme: 'coins' }, true)
     expect(brain.drainVfx()).toEqual([])

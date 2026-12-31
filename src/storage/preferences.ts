@@ -11,7 +11,7 @@ import { actor, activateCharacter, characters, currentCharacter, wardrobe } from
 export { wardrobe }
 export const activityLevels = ['quiet', 'natural', 'active'] as const
 export const themes = ['system', 'light', 'dark'] as const
-export type Theme = (typeof themes)[number]
+type Theme = (typeof themes)[number]
 export const effects = ['off', 'subtle', 'full'] as const
 function read<T extends string>(key: string, choices: readonly T[], fallback = choices[0]): T {
   const value = localStorage.getItem(key)
@@ -46,7 +46,7 @@ export function readLook(storage: Storage): Look {
   return readStation(storage).look
 }
 
-export function loadout(): MascotLoadout {
+export function loadout() {
   const options: InteractionOptions = {
     autonomous: false,
     mimic: false,
@@ -73,7 +73,7 @@ export function loadout(): MascotLoadout {
     ink: read(characterKey('ink'), effectColors, kit?.ink ?? effectColors[0]),
     vfxTheme: kit?.vfxTheme ?? actor.skins[look.skin].vfxTheme,
     effects: read(characterKey('effects'), effects, 'full'),
-  }
+  } satisfies MascotLoadout
 }
 
 export function wear(look: Look) {

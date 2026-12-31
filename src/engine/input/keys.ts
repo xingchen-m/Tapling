@@ -1,7 +1,7 @@
 import type { KeyZone } from '../../shared/types'
 
 // 逻辑键面只用于绘图和窗口内试玩。跨应用默认只知道分区。
-export interface Cap {
+interface Cap {
   code: string
   label: string
   zone: KeyZone

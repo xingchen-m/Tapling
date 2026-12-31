@@ -11,7 +11,7 @@ const byZone: Record<KeyZone, number> = {
   space: 6, enter: 11, backspace: 13, mod: 0,
 }
 
-export function pawFor(zone: KeyZone): Hand {
+function pawFor(zone: KeyZone): Hand {
   if (zone === 'space' || zone === 'enter') return 'both'
   return zone.startsWith('left') || zone === 'mod' ? 'left' : 'right'
 }
