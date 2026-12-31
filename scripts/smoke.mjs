@@ -13,11 +13,17 @@ for (const engine of [webkit, chromium]) {
     await page.addInitScript(() => {
       window.__TAURI_INTERNALS__ = {
         metadata: { currentWindow: { label: 'settings' } },
-        invoke: async cmd => cmd === 'startup' ? 'development' : false,
+        invoke: async (cmd) => {
+          if (cmd === 'focus_window')
+            sessionStorage.focusCalls = String(Number(sessionStorage.focusCalls || 0) + 1)
+          return cmd === 'startup' ? 'development' : false
+        },
       }
     })
     await page.goto(pathToFileURL(resolve('dist/tapling/index.html')).href + '?settings')
     await page.waitForSelector('.tab')
+    const focusCalls = () => page.evaluate(() => Number(sessionStorage.focusCalls))
+    assert.equal(await focusCalls(), 1, '新建设置窗需要显示一次')
     const title = page.locator('.capsule strong')
     const original = await title.innerText()
     await page.getByRole('button', { name: '随机一套' }).click()
@@ -80,6 +86,7 @@ for (const engine of [webkit, chromium]) {
     }
     await page.getByText('恢复显示并归位').click()
     assert.deepEqual(await page.locator('input[type=range]:visible').evaluateAll(xs => xs.map(x => x.value)), ['100','100'])
+    assert.equal(await focusCalls(), 1, '热更新或重载不能再次聚焦设置窗')
     assert.deepEqual(errors, [])
   } finally {
     await browser.close()

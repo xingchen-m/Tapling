@@ -487,7 +487,15 @@ async function mount() {
     moments.reset()
     wakeFrame()
   }))
-  if (preview) void invoke('focus_window').catch(() => {})
+  if (preview) {
+    // 新设置窗由 Rust 隐藏创建，首屏就绪后才显示。热更新只重绘，不能把后台窗口提到前台。
+    // 主动再次打开已存在的窗口由原生 settings 命令负责。
+    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+    if (navigation?.type !== 'reload' && !sessionStorage.getItem('tapling.panelShown')) {
+      sessionStorage.setItem('tapling.panelShown', '1')
+      void invoke('focus_window').catch(() => sessionStorage.removeItem('tapling.panelShown'))
+    }
+  }
   queueFrame()
 }
 
