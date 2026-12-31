@@ -1,4 +1,5 @@
 import { cat } from './cat/definition'
+import { puff } from './puff/definition'
 import type { CharacterDefinition } from './contract'
 
 export const defaultCharacter = 'cat'
@@ -34,6 +35,8 @@ export function registerCharacter(id: string, definition: CharacterDefinition) {
     throw Error('Invalid character: ' + id)
   characters[id] = definition
 }
+
+registerCharacter('puff', puff)
 
 // 只切换引用，动画与缩略图由各窗口在检测到角色切换后重建。
 export function activateCharacter(id: string | null) {

@@ -77,7 +77,7 @@ try {
     await page.getByRole('button', { name: '撤销' }).click()
     assert.equal(await title.innerText(), original)
     assert.equal(await page.locator('.top-tab:visible').count(), 5)
-    assert.equal(await page.locator('.role-trigger').count(), 0)
+    assert.equal(await page.locator('.role-trigger').count(), 1)
     await checkKits(page)
     const originalLook = await page.evaluate(() => JSON.parse(localStorage['cat.look']))
     const station = () => page.evaluate(() => JSON.parse(localStorage['cat.look']))
@@ -180,6 +180,18 @@ try {
       await page.locator('input[type=range]:visible').evaluateAll((xs) => xs.map((x) => x.value)),
       ['100', '100'],
     )
+    // 验证正式注册的第二角色毛球（puff）可切换、换肤、预览动作并保留猫咪状态
+    const catBefore = await page.evaluate(() => localStorage['cat.look'])
+    await page.locator('.role-trigger').click()
+    await page.getByRole('button', { name: '毛球', exact: true }).click()
+    await page.locator('.top-tab[data-section="appearance"]').click()
+    await page.locator('.subtab[data-page="skin"]').click()
+    await page.getByRole('button', { name: '焦糖布丁', exact: true }).click()
+    await page.locator('.top-tab[data-section="behavior"]').click()
+    await page.getByRole('button', { name: '崩溃尖叫', exact: true }).click()
+    await page.locator('.role-trigger').click()
+    await page.getByRole('button', { name: '猫咪', exact: true }).click()
+    assert.equal(await page.evaluate(() => localStorage['cat.look']), catBefore)
     assert.equal(await focusCalls(), 1, '热更新或重载不能再次聚焦设置窗')
     // 隐藏 WebView 不可依赖 rAF 推进时间。用假桥检查采样全程没有显示、聚焦或注册监听。
     const background = await browser.newPage()
