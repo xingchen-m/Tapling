@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tapling · 猫咪动作对照</title>
+<!-- Bongo Cat Mver / Han Zhang · P0 图层与曲线
+{{license}}
+-->
+<style>/* style */</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>
+      <svg viewBox="0 0 42 38" aria-hidden="true">
+        <path d="M4 22Q2 13 6 4Q9 3 16 10Q21 9 26 10Q33 3 36 4Q40 13 38 22C42 40 0 40 4 22Z" fill="#ffded5"/>
+        <path d="M13 20v1m16-1v1m-11 2q1.5 3 3 0q1.5 3 3 0"/>
+      </svg>Tapling
+    </h1>
+    <nav aria-label="对照内容"></nav>
+    <button id="live" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 10h.2m3.8 0h.2m3.8 0h.2m3.8 0h.2M8 15h8"/></svg>键鼠试玩</button>
+  </header>
+  <div class="options">
+    <label>皮肤<select id="skin"></select></label>
+    <label>桌面<select id="desk"></select></label>
+    <label>演示<select id="demo"><option value="">键鼠联动</option></select></label>
+    <label><input id="mirror" type="checkbox">鼠标换边</label>
+    <label><input id="interrupt" type="checkbox">中途打断</label>
+    <div class="pager">
+      <button id="prev" aria-label="上一页">‹</button>
+      <span id="page"></span>
+      <button id="next" aria-label="下一页">›</button>
+    </div>
+  </div>
+  <section id="grid" aria-label="同步演示"></section>
+  <section class="player" aria-label="播放控制">
+    <button id="play" aria-label="暂停"><svg viewBox="0 0 24 24"><path id="glyph"/></svg></button>
+    <button id="back" aria-label="上一帧" title="上一帧（←）"><svg viewBox="0 0 24 24"><path d="M6 5v14m12-14-9 7 9 7z"/></svg></button>
+    <button id="step" aria-label="下一帧" title="下一帧（→）"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 5l9 7-9 7z"/></svg></button>
+    <input type="range" id="time" min="0" step="1" aria-label="定位帧">
+    <output></output>
+    <select id="speed" aria-label="播放速度">
+      <option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option>
+    </select>
+  </section>
+  <footer><span id="hint" role="status">正在加载猫咪…</span><span>Tapling · 本地预览</span></footer>
+</main>
+<img hidden id="atlas" src="{{atlas}}" alt="">
+<script>/* script */</script>
+</body>
+</html>

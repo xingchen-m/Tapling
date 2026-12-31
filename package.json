@@ -9,6 +9,7 @@
     "package": "tauri build",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.tools.json --noEmit",
     "bench": "node scripts/bench.mjs",
+    "review": "bun prototypes/review/build.mjs",
     "smoke": "node scripts/smoke.mjs && node scripts/transitions.mjs && node scripts/device-check.mjs",
     "smoke:webkit": "node scripts/smoke.mjs --webkit",
     "test:background": "bun run typecheck && bun run test && bun run smoke",

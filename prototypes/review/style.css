@@ -1,0 +1,71 @@
+* {box-sizing:border-box}
+:root {color:#463537;background:#faf7f2;font:14px/1.5 "Avenir Next","PingFang SC","Microsoft Yahei",sans-serif;--accent:#cb5735;--edge:#e7dfd5;accent-color:var(--accent)}
+body,h1 {margin:0}
+main {max-width:1320px;padding:0 3vw 24px;margin:auto}
+header,.options,.pager,nav,.player,h1,label,button,footer {display:flex;align-items:center}
+header {gap:32px;min-height:76px;border-bottom:1px solid var(--edge)}
+h1 {gap:8px;font:800 25px "Avenir Next",sans-serif;letter-spacing:-1px}
+h1 svg {width:40px;height:38px;stroke-width:2.6}
+svg {width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+button,select {font:inherit;color:inherit;font-weight:600;cursor:pointer;border:1px solid transparent;background:transparent;border-radius:9px;min-height:34px;padding:0 10px;justify-content:center;gap:6px}
+button:disabled {opacity:.3;cursor:default}
+button:not(:disabled):hover,select:hover {background:#f5e9dc}
+button:focus-visible,select:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+nav {gap:3px}
+nav [aria-pressed=true],#live[aria-pressed=true] {background:#ffe3d6;color:#9b3d21}
+#live {margin-left:auto;background:white;border-color:var(--edge)}
+.options {gap:18px;padding:16px 0;flex-wrap:wrap;min-height:70px}
+label {gap:6px;font-size:13px;color:#766765;cursor:pointer;white-space:nowrap}
+select {background:#fff;border-color:var(--edge);color:#463537;padding:0 6px}
+input {cursor:pointer}
+input[type=checkbox] {width:16px;height:16px}
+.pager {gap:10px;margin-left:auto;font-variant-numeric:tabular-nums}
+.pager button {border-color:var(--edge);background:white;font:23px/1 sans-serif;width:34px}
+#grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.tile {position:relative;display:block;width:100%;border-radius:18px;overflow:hidden;padding:0;background:#fff;border:1px solid var(--edge);box-shadow:0 2px 0 #60432608;cursor:zoom-in}
+.tile:not(:disabled):hover {background:#fff;border-color:#c9947b}
+.tile span {display:block;padding:12px 8px 2px;font-size:15px;letter-spacing:.02em}
+.tile::after {content:'↗';position:absolute;top:12px;right:16px;color:#a29286}
+.tile canvas {display:block;width:100%;height:clamp(146px,calc((100svh - 350px)/2),252px);object-fit:contain;padding:3px 0 10px}
+#grid.single {grid-template-columns:1fr}
+.single .tile {cursor:zoom-out}
+.single .tile::after {content:'收起  ×';font-size:13px}
+.single .tile canvas {height:clamp(330px,calc(100svh - 282px),670px)}
+.player {border:1px solid var(--edge);background:#fff;border-radius:16px;padding:12px 16px;gap:5px;margin-top:18px}
+#play {background:#503c3b;color:white;border-radius:50%;width:38px;height:38px;padding:0}
+#play:hover {background:var(--accent)}
+#glyph {fill:currentColor;stroke-width:1}
+#time {flex:1;min-width:50px;margin:0 15px 0 7px}
+output {font:13px Menlo,monospace;color:#6d5650;margin-right:10px}
+footer {justify-content:space-between;padding-top:12px;color:#806f66;font-size:13px}
+[hidden] {display:none!important}
+body.live .tile,body.live .tile canvas {cursor:crosshair;touch-action:none}
+body.live .tile::after {content:none}
+@media(min-width:841px) and (max-height:730px) {
+  header {min-height:58px;gap:18px}
+  .options {min-height:54px;padding:8px 0;gap:12px}
+  .tile span {padding:7px 0 0;font-size:14px}
+  .tile canvas {height:clamp(116px,calc((100svh - 286px)/2),220px)}
+  .tile::after {top:6px}
+  .player {margin-top:12px;padding-block:7px}
+  footer {padding-top:8px}
+}
+@media(max-width:840px) {
+  header {gap:12px;flex-wrap:wrap;padding:12px 0}
+  nav {order:3;flex-basis:100%;overflow:auto}
+  nav button {flex:1;white-space:nowrap}
+  .options {gap:8px}
+  #grid:not(.single) {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .player {position:sticky;bottom:6px}
+}
+@media(max-width:600px) {
+  :root {font-size:13px}
+  #grid .tile:not(:only-child) canvas {height:auto;min-height:98px}
+  .tile span {font-size:13px}
+  .tile::after,footer span+span {display:none}
+  .player {flex-wrap:wrap;padding:8px;gap:0}
+  .player button {padding:0 5px}
+  output {font-size:11px;margin-right:6px}
+  #time {order:-1;flex-basis:100%;margin:4px 0 10px}
+  #speed {margin-left:auto}
+}
