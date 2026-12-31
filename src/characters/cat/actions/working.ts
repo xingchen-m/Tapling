@@ -24,6 +24,7 @@ export class WorkRhythm {
     this.run++
     this.corrections =
       zone === 'backspace' && now - this.last < 0.6 ? this.corrections + 1 : zone === 'backspace' ? 1 : 0
+    if (!this.corrections) this.editing = -Infinity
     if (this.corrections >= 3) this.editing = now
     this.last = now
   }

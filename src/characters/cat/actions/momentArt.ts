@@ -1,11 +1,11 @@
 import type { Moment } from './moments'
 
 // Coordinates are relative to the desk. The drop follows the moving head.
-export function paintMoment(c: CanvasRenderingContext2D, m: Moment, head: DOMMatrix) {
+export function paintMoment(c: CanvasRenderingContext2D, m: Moment, head: DOMMatrix, intensity = 1) {
   const { kind, t, amount } = m
   if (!amount || kind === 'hello' || kind === 'yawn') return
   c.save()
-  c.globalAlpha *= amount
+  c.globalAlpha *= amount * intensity
   c.strokeStyle = '#563e51'
   c.lineWidth = .018
   c.lineJoin = c.lineCap = 'round'

@@ -49,7 +49,7 @@ export class Surprises {
     if (!kind) return
     if (this.start === undefined) {
       // 每隔一段时间才有一次机会，概率与刷新率无关。
-      if (idle < 5 || idle > 44 || now < this.next || now < (this.cooldown.get(kind) ?? 0)) return
+      if (idle < 5 || idle > 42 || now < this.next || now < (this.cooldown.get(kind) ?? 0)) return
       this.next = now + 13
       if (random() > (mood === 'playful' || mood === 'lively' ? 0.4 : 0.24)) return
       this.cooldown.set(kind, now + 100)

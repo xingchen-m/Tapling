@@ -57,14 +57,28 @@ export function poseAt(frame: SignatureFrame, move: SignatureMove, time: number)
 // 光标停留只响应一次。输入、拖拽取得控制权时，中止余下动作。
 export class CatReaction {
   private move?: SignatureMove | 'manner'
+  private spontaneous = false
   private start = 0
   private entered?: number
   private ready = 0
   private right = false
 
+  get autonomous() {
+    return !!this.move && this.spontaneous
+  }
+
+  stopIdle() {
+    if (this.autonomous) this.reset()
+  }
+
+  get current() {
+    return this.move
+  }
+
   idle(now: number, personality: MascotPersonality, allowPeek: boolean) {
     const action = personality === 'playful' && allowPeek ? 'peekaboo' : 'manner'
     if (now < this.ready) return false
+    this.spontaneous = true
     this.move = action
     this.start = now
     this.ready = now + (action === 'manner' ? mannerDuration : signatureDurations[action]) + 0.85
@@ -72,6 +86,7 @@ export class CatReaction {
   }
 
   reset() {
+    this.spontaneous = false
     this.move = undefined
     this.entered = undefined
     this.ready = 0
@@ -80,6 +95,7 @@ export class CatReaction {
 
   private play(move: SignatureMove, now: number) {
     if (now < this.ready) return
+    this.spontaneous = false
     this.move = move
     this.start = now
     this.ready = now + signatureDurations[move] + 0.85
@@ -114,7 +130,7 @@ export class CatReaction {
     if (!near) this.entered = undefined
     else {
       this.entered ??= now
-      if (now - this.entered >= 0.29) {
+      if (now - this.entered >= (personality === 'shy' ? 0.1 : 0.29)) {
         this.play('peekaboo', now)
         this.entered = Infinity
       }

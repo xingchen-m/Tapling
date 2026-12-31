@@ -23,10 +23,12 @@ import { capes, hats, neckwear } from './outfits/wardrobe'
 import { getPalette } from '../../engine/render/palette'
 import type { MascotAppearance } from '../../shared/types'
 
+import type { WorkCue } from './actions/working'
 import type { Moment } from './actions/moments'
 import { paintMoment } from './actions/momentArt'
 
 export interface RenderOptions {
+  head?: Readonly<WorkCue>
   moment?: Moment
   effort?: number
   dark: boolean
@@ -136,17 +138,6 @@ function deskPose(snap: MascotSnapshot, opts: RenderOptions, play: PlayPose) {
     pose.lookX += (x - pose.lookX) * weight
     pose.lookY += (y - pose.lookY) * weight
   }
-  function peek(hide: number, recoil: number, lean: number, tilt: number) {
-    const amount = opts.reducedMotion ? 0.42 : 1
-    pose.hide = hide * amount
-    pose.x = (0.115 * lean - 0.095 * recoil) * amount
-    pose.y = (0.114 * hide + 0.032 * recoil + 0.028 * lean) * amount
-    pose.tilt = (tilt * 0.23 - 0.06 * recoil) * amount
-    pose.squash = (0.116 * hide + 0.034 * recoil - 0.052 * lean) * amount
-    pose.leftEye = 1 - 0.34 * hide
-    pose.rightEye = 1 - 0.18 * hide + 0.12 * Math.abs(lean)
-    pose.lookY -= 0.48 * hide
-  }
   if (activity.kind === 'rhythm') {
     const { reach, left, right } = activity.frame
     const side = right - left
@@ -165,8 +156,12 @@ function deskPose(snap: MascotSnapshot, opts: RenderOptions, play: PlayPose) {
     glance(x * 1.5, y * 1.3, weight)
     if (aloof) return pose
     if (shy) {
-      const lean = x * weight * (1 - activity.hide)
-      peek(activity.hide, x * activity.hide, lean, lean)
+      const lean = x * weight
+      pose.x = 0.115 * lean
+      pose.y = 0.028 * lean
+      pose.tilt = 0.23 * lean
+      pose.squash = -0.052 * lean
+      pose.rightEye = 1 + 0.12 * Math.abs(lean)
     } else {
       // 眼睛可追到屏幕边缘。身体只在两前爪之间小幅移重心。
       const follow = snap.personality === 'laidBack' ? weight * 0.55 : weight
@@ -256,13 +251,14 @@ export function renderMascotScene(
   const station = board && layout(device, !!opts.reducedMotion)
   const returning = snap.pastime?.returning ? snap.pastime : undefined
   const atTable = !board && !dragActive && (!snap.pastime || !!returning)
-  if (snap.work && !dragActive && !moment?.reach) {
-    pose.tilt += snap.work.tilt
-    pose.y -= snap.work.lift
-    pose.lookX += snap.work.glance
-    pose.lookY -= 4 * snap.work.lift
-    pose.leftEye *= 1 - snap.work.blink
-    pose.rightEye *= 1 - snap.work.blink
+  const cue = opts.head
+  if (cue && !dragActive && !opts.reducedMotion) {
+    pose.tilt += cue.tilt
+    pose.y -= cue.lift
+    pose.lookX += cue.glance
+    pose.lookY -= 4 * cue.lift
+    pose.leftEye *= 1 - cue.blink
+    pose.rightEye *= 1 - cue.blink
   }
   if (snap.gesture && !dragActive) {
     const { look, lift, blink } = snap.gesture
@@ -309,13 +305,6 @@ export function renderMascotScene(
     pose.lookY += drive * .74
     pose.squash += drive * .036
     pose.tilt += drive * play.side * .028
-  }
-  if (moment) {
-    pose.tilt += moment.tilt
-    pose.y += moment.nod
-    pose.leftEye *= 1 - moment.blink
-    pose.rightEye *= 1 - moment.blink
-    if (moment.kind === 'question') pose.lookX += moment.amount * .75
   }
   const squash = snap.squash * 0.16 + pose.squash
   const bounceY = opts.reducedMotion ? rest * 0.045 : idle * 0.016 + rest * (0.045 - inhale * 0.027)
@@ -501,7 +490,7 @@ export function renderMascotScene(
   if (surprise) drawSurprise(ctx, surprise)
   if (board && station && !dragActive && !pastime)
     paintFeedback(ctx, board, device, station, effects, snap.comboHeat)
-  if (moment) paintMoment(ctx, moment, shoulders.translate(0, bounceY))
+  if (moment) paintMoment(ctx, moment, shoulders.translate(0, bounceY), effects === 'subtle' ? 0.5 : 1)
   if (effects !== 'off') vfx.renderFront(ctx, pal, opts.dark, opts.outfit?.ink ?? 'classic')
   ctx.restore()
 

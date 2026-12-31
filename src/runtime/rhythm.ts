@@ -15,9 +15,16 @@ export class Rhythm {
   }
   private hits = 0
 
+  reset() {
+    this.times.length = 0
+    this.started = this.ignited = -Infinity
+    this.strong = false
+    this.hits = 0
+  }
+
   tap(now: number) {
     if (now >= this.next) this.hits = 0
-    this.times = this.times.filter(time => now - time <= 1600).slice(-15)
+    while (this.times.length && (now - this.times[0] >= 2000 || this.times.length >= 15)) this.times.shift()
     this.times.push(now)
     if (now >= this.next && this.times.length >= 8 && now - this.times.at(-8)! <= 1100) {
       this.started = now
@@ -27,17 +34,18 @@ export class Rhythm {
       this.hits = 7
     }
     if (now - this.started <= 1350) this.hits++
-    if (!this.strong && now - this.started < 1100 && this.times.length >= 15) {
+    if (!this.strong && now - this.started < 1100 && this.times.length >= 15 && now - this.times[0] <= 1600) {
       this.strong = true
       this.started = now
     }
+    return this.times.length >= 15
   }
 
-  paint(c: CanvasRenderingContext2D, w: number, h: number, now: number, combo = true) {
+  paint(c: CanvasRenderingContext2D, w: number, h: number, now: number, combo = true, intensity = 1) {
     const t = (now - this.started) / 1350
     if (t < 0 || t >= 1) return
     c.save()
-    c.globalAlpha = Math.min(1, (now - this.ignited) / 150, (1 - t) * 4)
+    c.globalAlpha = intensity * Math.min(1, (now - this.ignited) / 150, (1 - t) * 4)
     c.translate(w * 0.845, h * (0.26 - t * 0.065))
     const scale = Math.min(w, h) / 240 * (this.strong ? 1.26 : 1)
     c.scale(scale, scale)

@@ -41,9 +41,11 @@ export interface PastimeFrame {
 
 type DeskActivity =
   | { kind: 'rhythm'; frame: ReturnType<typeof sampleRhythm> }
-  | { kind: 'watch'; x: number; y: number; strength: number; hide: number }
+  | { kind: 'watch'; x: number; y: number; strength: number }
 
 export interface MascotSnapshot extends SignatureFrame {
+  reaction?: CatReaction['current']
+  idleReaction?: boolean
   computer?: ComputerFrame
   surprise?: SurpriseFrame
   work?: WorkCue
@@ -97,6 +99,7 @@ const deskTiming = {
 function initialState(personality: MascotPersonality = 'curious'): MascotSnapshot {
   return {
     ...stillPose,
+    idleReaction: false,
     personality,
     activity: null,
     expression: 'normal',
@@ -145,7 +148,12 @@ export class MascotBrain {
   private roll = () => this.random()
   private work = new WorkRhythm()
   configure(
-    options: CatOptions & { desk?: MascotDesk; hat?: MascotHat; face?: MascotFace; controls?: Controls },
+    options: CatOptions & {
+      desk?: MascotDesk
+      hat?: MascotHat
+      face?: MascotFace
+      controls?: Controls
+    },
   ) {
     this.surprises.configure(options.hat, options.face)
     const controls = options.controls ?? controlDefaults
@@ -181,11 +189,12 @@ export class MascotBrain {
     }
   }
   preview(move: PreviewMove) {
-    if (this.disposed) return
+    if (this.disposed || !this.canPerform()) return
     this.wake()
     this.pointer = undefined
     this.returning = undefined
     this.reaction.reset()
+    this.affection.reset()
     if (move === 'rhythm') this.routine = { kind: 'rhythm', start: this.time }
     else if (move === 'manner' || move === 'peekaboo' || move === 'highFive')
       this.reaction.trigger(move, this.time)
@@ -232,7 +241,7 @@ export class MascotBrain {
   private returning?: { frame: PastimeFrame; start: number }
   private writing = false
   private routine?: { kind: 'rhythm'; start: number }
-  private pointer?: { x: number; y: number; since: number; until: number; startle?: number }
+  private pointer?: { x: number; y: number; since: number; until: number }
 
   // dt 和 now 均以秒计。默认仅按帧推进，可注入单调时钟补偿暂停绘制的时间。
   constructor(private readonly options: BrainOptions = {}) {
@@ -299,16 +308,10 @@ export class MascotBrain {
       return
     }
     this.wake()
+    this.reaction.stopIdle()
     const previous = this.pointer && this.pointer.until > this.time ? this.pointer : undefined
     const since = previous?.since ?? this.time
-    let startle = previous?.startle
-    if (this.preferences.peekaboo && this.state.personality === 'shy' && startle === undefined) {
-      // 只在第一次闯入脸旁时躲一下。持续抚摸和缓慢停靠都不会反复重启退缩。
-      const distance = Math.hypot(x, y + 0.18)
-      const approaching = !previous || Math.hypot(previous.x, previous.y + 0.18) - distance > 0.065
-      if (distance < 0.81 && approaching) startle = this.time
-    }
-    this.pointer = { x: clamp(x, -1), y: clamp(y, -1), since, until: this.time + 2.4, startle }
+    this.pointer = { x: clamp(x, -1), y: clamp(y, -1), since, until: this.time + 2.4 }
   }
 
   playRhythm(elapsed = 0) {
@@ -330,17 +333,16 @@ export class MascotBrain {
     return true
   }
 
+  private holding() {
+    const {
+      mod,
+      mouse: { buttons },
+    } = this.state
+    return mod || this.play.hasHeldKeys || buttons.left || buttons.right || buttons.middle
+  }
+
   private canPerform() {
-    const s = this.state
-    return (
-      this.motionEnabled &&
-      !s.dragging &&
-      !s.mod &&
-      !this.play.hasHeldKeys &&
-      !s.mouse.buttons.left &&
-      !s.mouse.buttons.right &&
-      !s.mouse.buttons.middle
-    )
+    return this.motionEnabled && !this.state.dragging && !this.holding()
   }
 
   private samplePastime(available: boolean): PastimeFrame | undefined {
@@ -358,12 +360,14 @@ export class MascotBrain {
     if (!available || this.routine || this.pointer) return
     if (
       !this.pastime?.manual &&
-      (!this.preferences.autonomous || !this.preferences.mimic || !this.options.autonomous)
+      (!this.preferences.autonomous ||
+        !this.preferences.mimic ||
+        !this.options.autonomous)
     )
       return
     // 让正在表演的性格动作自然收尾，避免道具和挥爪同时接管前肢。
     if (!this.pastime && (s.gesture || s.cat.hide || s.cat.left || s.cat.right)) return
-    if (!this.pastime && s.idleSeconds >= this.nextPastime && s.idleSeconds < 76) {
+    if (!this.pastime && s.idleSeconds >= this.nextPastime && s.idleSeconds < 41) {
       const choices: Pastime[] = ['draw', 'read', 'drink', 'play', 'snack', 'game']
       const favorite: Record<MascotPersonality, Pastime> = {
         playful: 'play',
@@ -376,7 +380,10 @@ export class MascotBrain {
       choices.push(favorite[s.personality])
       const pool = choices.filter((kind) => kind !== this.previous)
       const kind = this.previous ? pool[Math.floor(this.random() * pool.length)] : favorite[s.personality]
-      const duration = (kind === 'drink' ? 4 : 8) * deskTiming[s.personality].durationScale
+      const duration = Math.min(
+        45 - s.idleSeconds,
+        (kind === 'drink' ? 4 : 8) * deskTiming[s.personality].durationScale,
+      )
       this.pastime = { kind, start: this.time, duration }
       this.previous = kind
       this.nextPastime = s.idleSeconds + duration + deskTiming[s.personality].decision * 1.6
@@ -396,13 +403,12 @@ export class MascotBrain {
     const s = this.state
     const timing = deskTiming[s.personality]
     if (this.preferences.follow && this.pointer) {
-      const { x, y, since, until, startle } = this.pointer
+      const { x, y, since, until } = this.pointer
       // 视线先到，身体再跟上。光标离开时只回正，不续演被打断的动作。
-      const age = Math.min(until, this.time) - (startle ?? since)
+      const age = Math.min(until, this.time) - since
       const rise = clamp((age - (s.personality === 'aloof' ? 0.24 : 0.1)) / timing.watch)
       const fade = clamp(1 - (this.time - until) / 0.35)
-      const hide = startle === undefined ? 0 : ramp(age, 0, 0.15) - ramp(age, 0.31, 0.76)
-      if (fade > 0) return { kind: 'watch', x, y, strength: rise * fade, hide: hide * fade }
+      if (fade > 0) return { kind: 'watch', x, y, strength: rise * fade }
       this.pointer = undefined
     }
     if (
@@ -410,7 +416,8 @@ export class MascotBrain {
       this.options.autonomous &&
       !this.routine &&
       this.time >= this.nextDecision &&
-      s.idleSeconds < 45
+      s.idleSeconds < 41 &&
+      !this.reaction.current
     ) {
       const kind = this.behavior.choose(this.time, { manner: this.writing ? 3 : 1.35, idle: 1 })
       this.writing = false
@@ -455,7 +462,10 @@ export class MascotBrain {
       }
       return
     }
+    if (this.holding() || this.state.dragging) return
     this.reaction.reset()
+    this.affection.reset()
+    this.pointer = undefined
     this.wake()
     this.strike(Math.floor(clamp((x + 1) * 7, 0, 13)))
     if (this.preferences.highFive) this.reaction.trigger('highFive', this.time, x > 0.04)
@@ -488,6 +498,7 @@ export class MascotBrain {
     if (event.type !== 'mouseUp' && event.type !== 'keyUp') {
       this.affection.reset()
       this.reaction.reset()
+      this.happyUntil = this.dizzyUntil = this.state.squash = 0
     }
     this.pointer = undefined
     this.wake(key)
@@ -535,7 +546,9 @@ export class MascotBrain {
   }
 
   poke(nx: number, ny: number): void {
-    if (this.disposed) return
+    if (this.disposed || this.state.dragging || this.holding()) return
+    this.reaction.reset()
+    this.affection.reset()
     this.wake()
 
     this.state.squash = 1
@@ -550,7 +563,7 @@ export class MascotBrain {
   }
 
   pet(intensity: number, part: MascotHit['part'] = 'forehead', x = 0): void {
-    if (!this.preferences.petting || this.disposed) return
+    if (!this.preferences.petting || this.disposed || this.holding() || this.state.dragging) return
     this.wake()
 
     this.state.affection = clamp(this.state.affection + clamp(intensity) * 0.35)
@@ -589,7 +602,7 @@ export class MascotBrain {
     }
     const s = this.state
     if (s.squash) s.squash *= Math.exp(-10 * dt)
-    if (!s.dragging) s.idleSeconds += dt
+    if (!s.dragging && !this.holding()) s.idleSeconds += dt
     if (s.affection) s.affection *= Math.exp(-0.3 * dt)
     if (s.comboHeat) s.comboHeat *= Math.exp(-0.85 * dt)
     if (this.spin > 0.001) {
@@ -616,12 +629,12 @@ export class MascotBrain {
     )
   }
 
-  update(dt: number): MascotSnapshot {
-    this.advance(dt)
+  update(dt: number, performing = false): MascotSnapshot {
+    this.advance(dt, performing)
     return this.snapshot()
   }
 
-  advance(dt: number) {
+  advance(dt: number, performing = false) {
     const s = this.state
     const { mouse } = s
     if (!this.disposed) {
@@ -633,9 +646,14 @@ export class MascotBrain {
       s.wpm = s.cps * 12
       // 用户短按后留出落掌和回弹时间，自主行为不得抢走这几帧。
       const available = this.canPerform()
-      const idle = available && !this.play.active
+      s.touch =
+        available && this.preferences.petting ? this.affection.sample(this.time, s.personality) : undefined
+      const idle = available && !s.touch && !this.play.active && !mouse.active
+      // 给已开始的日常表演留出收尾时间。用户输入和手动预览仍可随时接管。
+      const free = idle && !performing && !this.reaction.current && s.idleSeconds < 45
       if (
-        !idle ||
+        !free ||
+        !this.effectsEnabled ||
         !this.options.autonomous ||
         !this.preferences.surprises ||
         !this.preferences.autonomous ||
@@ -649,46 +667,55 @@ export class MascotBrain {
       } else if (this.surprises.playing || (!s.gesture && !s.cat.left && !s.cat.right && !s.cat.hide)) {
         s.surprise = this.surprises.sample(this.time, s.idleSeconds, s.personality, this.roll)
       }
-      s.pastime = this.samplePastime(idle && !s.surprise)
+      if (s.idleSeconds >= 45 && !this.pastime?.manual) this.pastime = undefined
+      s.pastime = this.samplePastime((free || !!this.pastime?.manual) && !s.surprise)
       s.expression = this.pastime ? 'focus' : this.expression()
-      s.activity = idle && !s.surprise && !this.pastime ? this.deskActivity() : null
+      s.activity =
+        idle && !s.surprise && !this.pastime && (!performing || this.pointer || this.routine)
+          ? this.deskActivity()
+          : null
       this.reaction.update(
         s,
         s.personality,
         this.time,
-        available && !this.routine && !this.pastime && s.expression !== 'sleep' && s.expression !== 'dizzy',
-        this.preferences.peekaboo &&
+        available &&
+          !s.touch &&
+          !s.surprise &&
+          !this.routine &&
+          !this.pastime &&
+          s.expression !== 'sleep' &&
+          s.expression !== 'dizzy',
+        idle &&
+          this.preferences.peekaboo &&
           this.time >= this.happyUntil &&
           !!this.pointer &&
           this.pointer.until > this.time &&
           Math.hypot(this.pointer.x, this.pointer.y + 0.18) < 0.9,
       )
+      s.reaction = this.reaction.current
+      s.idleReaction = this.reaction.autonomous
       if (s.surprise) {
         const { kind, weight, beat } = s.surprise
         if (kind === 'peek') s.cat = { hide: 0.81 * weight, left: 0, right: 0, sway: beat * 0.63 }
         if (kind === 'dance') s.expression = 'happy'
         if (kind === 'pillow') s.expression = 'drowsy'
       }
-      s.touch =
-        this.motionEnabled && this.preferences.petting && !s.dragging
-          ? this.affection.sample(this.time, s.personality)
-          : undefined
       if (s.touch?.cuddle && !s.cat.hide && !s.gesture) {
         const hug = s.touch.cuddle
         s.cat = { ...s.cat, left: hug, right: hug * 0.93, sway: s.touch.lean * 3 }
       }
       s.work =
+        s.idleSeconds < 45 &&
         !s.surprise &&
+        !s.touch &&
+        !s.reaction &&
+        !mouse.active &&
+        available &&
         this.preferences.mimic &&
-        this.motionEnabled &&
-        !s.dragging &&
         !s.pastime &&
         !s.gesture &&
         !s.activity &&
-        !this.pointer &&
-        !s.cat.hide &&
-        !s.cat.left &&
-        !s.cat.right
+        !this.pointer
           ? this.work.sample(this.time, s.idleSeconds, this.nextPastime - s.idleSeconds)
           : undefined
       // 恢复绘制时只发当前的气泡，避免把休眠期间积压的特效一次画出。

@@ -1,5 +1,6 @@
 import { Moments } from '../characters/cat/actions/moments'
-import { Rhythm, restNote, tally } from './rhythm'
+import { ActionDirector } from '../characters/cat/actions/director'
+import { restNote, tally } from './rhythm'
 import { display } from '../storage/display'
 import { mountDisplay } from './display'
 import { isComputer } from '../characters/cat/desktop/computer'
@@ -47,7 +48,7 @@ async function mount() {
   } : undefined)
   let testClock = 0
   let testIdle = 0
-  let rhythm = new Rhythm()
+  const director = new ActionDirector(moments)
   let restUntil = 0
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   let brain = new actor.Brain({ now: () => performance.now() / 1000, autonomous: !preview && !checking })
@@ -68,9 +69,8 @@ async function mount() {
         if (trialActive) dispatchInput(event)
       },
       stop() {
-        moments.reset()
+        director.reset()
         trialActive = false
-        rhythm = new Rhythm()
         brain.releaseInput()
         vfx.clear()
         refresh()
@@ -109,7 +109,7 @@ async function mount() {
   let reduced = motion.matches
   function syncMotion() {
     reduced = motion.matches
-    if (reduced || document.hidden) moments.reset()
+    if (reduced || document.hidden) director.reset()
     if (reduced) vfx.clear()
     brain.setMotionEnabled(!reduced && !document.hidden && !pressed)
   }
@@ -142,12 +142,12 @@ async function mount() {
       dragging ||
       !!pressed ||
       brain.active ||
-      moments.moving ||
+      director.moving ||
       (brain.idleSeconds < 90 && loadout?.effects !== 'off' && vfx.hasActive())
     return 1000 / (active || now < boostUntil ? 60 : idleFps(profile, brain.idleSeconds))
   }
 
-  function draw(now: number, snap = brain.update(0)) {
+  function draw(now: number, snap = brain.update(0, moments.moving)) {
     // 首帧使用本机保存的搭配。
     if (disposed || hidden || document.hidden || !ctx || !loadout || !width || !height) return
     const maxStep = snap.idleSeconds >= 90 ? 0.2 : 0.06
@@ -161,17 +161,14 @@ async function mount() {
     if (vfx.hasActive()) vfx.update(dt)
     vfx.react(snap, loadout, reduced)
     const controls = loadout.controls
-    const busy = !!(dragging || pressed || snap.touch || snap.surprise || snap.pastime || snap.gesture || snap.activity || snap.cat.hide)
-    const moment = effectsEnabled && controls && (controls.moments || controls.burst)
-      ? moments.frame(now + testClock, testIdle || snap.idleSeconds, snap.expression === 'sleep' || testIdle > 115,
-          busy, preview || (checking && !testClock), controls.moments)
-      : undefined
-    const scene = testIdle > 115 ? { ...snap, expression: 'sleep' as const, idleSeconds: testIdle } : snap
+    const scene = testIdle ? { ...snap, idleSeconds: testIdle,
+      expression: testIdle > 115 ? 'sleep' as const : snap.expression } : snap
+    director.resolve(scene, now, loadout, dragging || !!pressed, reduced, preview || (checking && !testClock), testClock)
     hitTest = actor.render(ctx, width, height, scene, vfx, {
       dark,
-      moment,
-      effort: effectsEnabled && controls?.burst && !busy
-        ? rhythm.effort(now) * (moment?.kind === 'wipe' ? 1 - moment.amount : 1) : 0,
+      head: director.head,
+      moment: director.moment,
+      effort: director.effort,
       prepareHits: !pressed && !!hovered && prepareHits(profile, performance.now() - now),
       outfit: loadout,
       follow: loadout.follow,
@@ -184,7 +181,7 @@ async function mount() {
       lookX: hovered ? lookX : undefined,
       lookY: hovered ? lookY : undefined,
     })
-    if (effectsEnabled && loadout.controls?.burst) rhythm.paint(ctx, width, height, now, loadout.controls.combo)
+    if (controls?.burst) director.paint(ctx, width, height, now + testClock, controls.combo)
     if (!preview && loadout.controls?.hourly && now < restUntil)
       restNote(ctx, width, height, english ? 'Stretch & hydrate' : '伸个懒腰，喝口水吧')
     // 光标静止时，呼吸、歪头或键鼠动作仍可能移走身体。
@@ -213,15 +210,10 @@ async function mount() {
     if (motion.matches !== reduced) syncMotion()
     const sleeping = brain.idleSeconds >= 90
     if (!brain.onInput(event)) return
-    if (event.type === 'mouseDown') moments.reset()
-    if (event.type === 'keyDown' && event.zone !== 'mod' && !event.repeat && loadout?.controls?.keyboard) {
-      const { moments: daily, burst } = loadout.controls
-      if (!reduced && loadout.effects !== 'off' && (daily || burst)) {
-        moments.key(performance.now() + testClock, daily && event.zone === 'backspace', daily && !!event.copier, burst)
-      }
-      if (!preview && !checking && loadout.controls.countKeys) tally()
-      if (loadout.controls.burst && !reduced && loadout.effects !== 'off') rhythm.tap(performance.now())
-    }
+    if (loadout && !reduced && loadout.effects !== 'off')
+      director.input(event, performance.now(), loadout, testClock)
+    if (event.type === 'keyDown' && event.zone !== 'mod' && !event.repeat &&
+      !preview && !checking && loadout?.controls?.countKeys) tally()
     if (sleeping) vfx.clear()
     wakeFrame()
   }
@@ -244,6 +236,7 @@ async function mount() {
   function applyLoadout(next: MascotLoadout) {
     if (loadout && loadout.character !== next.character) {
       brain.dispose()
+      director.reset()
       vfx.clear()
       brain = new actor.Brain({ now: () => performance.now() / 1000, autonomous: !preview })
       vfx = new actor.Effects()
@@ -303,6 +296,7 @@ async function mount() {
     if (e.button !== 0 || pressed) return
     const hit = hitTest?.(e.offsetX, e.offsetY)
     if (!hit || hit.zone === 'none') return
+    moments.reset()
     pressed = { pointer: e.pointerId, x: e.screenX, y: e.screenY, hit }
     syncMotion()
     wakeFrame()
@@ -426,9 +420,13 @@ async function mount() {
     const computer = isComputer(next.desk)
     canvas.style.transform = flip && !computer ? 'scaleX(-1)' : ''
     if (flip && computer && next.controls) next.controls.right = !next.controls.right
-    if (next.controls?.moments !== loadout?.controls?.moments || next.controls?.burst !== loadout?.controls?.burst ||
-        !next.controls?.keyboard || next.effects === 'off') moments.reset()
-    if (!next.controls?.burst || next.effects === 'off') rhythm = new Rhythm()
+    if (
+      next.autonomous !== loadout?.autonomous ||
+      next.controls?.moments !== loadout?.controls?.moments ||
+      next.controls?.burst !== loadout?.controls?.burst ||
+      next.controls?.keyboard !== loadout?.controls?.keyboard ||
+      next.effects === 'off'
+    ) director.reset()
     applyLoadout(next)
     draw(performance.now())
   }
@@ -442,8 +440,7 @@ async function mount() {
           hidden = paused
           stopInput?.pause(paused || document.hidden)
           if (paused) {
-            rhythm = new Rhythm()
-            moments.reset()
+            director.reset()
             restUntil = 0
             stopFrame()
             brain.releaseInput()
