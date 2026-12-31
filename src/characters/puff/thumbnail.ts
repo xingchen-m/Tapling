@@ -1,9 +1,12 @@
-import type { Framing } from '../contract'
+import { DesktopInput } from '../../engine/input/desktop'
 import type { Look } from '../../shared/look'
 import type { StationMode } from '../../shared/stations'
+import type { Framing } from '../contract'
 import { drawPuff } from './anatomy'
-import { puffSkins } from './skins'
-import { puffStations } from './stations'
+import { pose } from './pose'
+import { skinFor } from './skins'
+
+const board = new DesktopInput().frame(0)
 
 export function drawThumbnail(
   ctx: CanvasRenderingContext2D,
@@ -13,40 +16,18 @@ export function drawThumbnail(
   framing: Framing,
   stationMode?: StationMode,
 ) {
-  const skin = puffSkins[look.skin as keyof typeof puffSkins] ?? puffSkins.cream
-  const mode = stationMode ?? puffStations.defaultMode(look.desk)
-  ctx.save()
-  if (framing === 'desk') {
-    ctx.translate(width / 2, height / 2)
-    ctx.scale(0.95, 0.95)
-    ctx.translate(-width / 2, -height / 2 - 12)
-  }
-  drawPuff(ctx, width, height, {
-    skin,
-    mode,
-    desk: look.desk,
-    dark: false,
-    reduced: true,
-    time: 0,
-    blink: 1,
-    lookX: 0,
-    lookY: 0,
-    leftTap: 0.45,
-    rightTap: 0.45,
-    mouseX: 0,
-    mouseY: 0,
-    mousePress: 0,
-    keyLitCol: 2,
-    keyLitRow: 1,
-    keyLit: false,
-    comboHeat: 0,
-    moveT: 0,
-    mood: 'normal',
-    wag: 0,
-    bounce: 0,
-    flipped: false,
-    dragging: false,
-    dragVx: 0,
+  const companion = stationMode === 'companion'
+  const state = pose({
+    beat: { side: 1, progress: 0, heat: 0, sleepy: 0, asleep: false },
+    board, companion, both: false, personality: 'playful',
+    time: 0, blink: 1, gazeX: 0, gazeY: 0, reduced: true, dragging: false, dragVx: 0, pressed: false,
   })
+  ctx.save()
+  if (framing === 'hat') {
+    ctx.translate(width / 2, height * 0.72)
+    ctx.scale(1.52, 1.52)
+    ctx.translate(-width / 2, -height / 2)
+  }
+  drawPuff(ctx, width, height, state, board, companion, skinFor(look.skin), look.hat, false)
   ctx.restore()
 }

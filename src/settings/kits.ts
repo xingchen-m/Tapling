@@ -38,11 +38,14 @@ export function kitPage(
   }
 
   function render(look: Look, custom: Preset[]) {
+    const closetOnly = !actor.presets.length
+    if (closetOnly && !category) category = 'custom'
     const toolbarActions = element(header, 'div', 'toolbar-actions')
     const saveBtn = action(toolbarActions, t('保存搭配', 'Save look'), () => manage(look), 'btn-pill accent')
     saveBtn.innerHTML = icon('save') + `<span>${t('保存搭配', 'Save look')}</span>`
 
     const searchWrap = element(toolbarActions, 'div', 'search-wrap')
+    searchWrap.hidden = closetOnly && custom.length < 7 && !query
     searchWrap.innerHTML = icon('search')
     const search = element(searchWrap, 'input', 'search')
     search.type = 'search'
@@ -61,12 +64,16 @@ export function kitPage(
     viewTabs.setAttribute('role', 'tablist')
     viewTabs.ariaLabel = t('视图筛选', 'Filter views')
 
-    const fixedViews: readonly [string, string][] = [
-      ['', t('全部', 'All')],
+    const fixedViews: [string, string][] = [
       ['favorites', t('收藏', 'Favorites')],
       ['recent', t('最近', 'Recent')],
-      ['custom', t('我的衣橱', 'Closet')],
     ]
+    const mine: [string, string] = ['custom', t('我的衣橱', 'Closet')]
+    if (closetOnly) fixedViews.unshift(mine)
+    else {
+      fixedViews.unshift(['', t('全部', 'All')])
+      fixedViews.push(mine)
+    }
     const viewButtons = new Map<string, HTMLButtonElement>()
     for (const [id, label] of fixedViews) {
       const count = searchPresets(actor.presets, '', id, library).length
@@ -80,6 +87,7 @@ export function kitPage(
     }
 
     const themeFilter = element(filterBar, 'div', 'theme-filter')
+    themeFilter.hidden = closetOnly
     const themeBtn = element(themeFilter, 'button', 'theme-trigger')
     themeBtn.ariaLabel = t('主题筛选', 'Filter by theme')
     themeBtn.setAttribute('aria-haspopup', 'listbox')

@@ -124,3 +124,14 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+.stations .station-scenes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.station-scenes .card canvas {
+  height: 174px;
+  object-fit: contain;
+}
+.stations .scene-hint {
+  font-size: 13px;
+  margin: 14px 0 22px;
+}

@@ -56,9 +56,16 @@ export interface CharacterDefinition<Move extends string = string> {
   slots: readonly Slot[]
   wardrobe: { [K in Slot]?: readonly { id: Look[K]; name: string }[] }
   labels?: Readonly<Record<string, string>>
-  computer?: { defaultDesk: Look['desk']; includes: (desk: Look['desk']) => boolean }
+  computer?: {
+    defaultDesk: Look['desk']
+    includes: (desk: Look['desk']) => boolean
+    shortcuts?: boolean
+    burst?: Label
+  }
+  dailyMoments?: boolean
   options: Partial<InteractionOptions>
   personalities: readonly MascotPersonality[]
+  manners?: Partial<Record<MascotPersonality, Label>>
   defaultPersonality: MascotPersonality
   prepare?: () => Promise<void>
   interactions: readonly (Label & { field: keyof InteractionOptions; description: string; hint: string })[]
@@ -71,5 +78,7 @@ export interface CharacterDefinition<Move extends string = string> {
   drawThumbnail(ctx: CanvasRenderingContext2D, width: number, height: number, look: Look, framing: Framing, mode?: StationMode): void
   checkLook?: Look
   styleMix?: (look: Look) => void
+  /** 旧穿搭和分享码共用同一转换，结果还需按当前角色的目录校验。 */
+  upgradeLook?: (raw: Readonly<Record<string, unknown>>) => Record<string, unknown>
   migrate?: (storage: Storage) => void
 }

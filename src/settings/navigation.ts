@@ -6,6 +6,7 @@ import { element, icon, t } from './ui'
 export const pages = {
   roles: t('切换角色', 'Switch character'),
   kits: t('热门套装', 'Collections'),
+  closet: t('我的衣橱', 'My closet'),
   skin: t('皮肤', 'Skins'),
   outfit: t('装扮', 'Wardrobe'),
   stations: t('工位与玩法', 'Workstation'),
@@ -40,7 +41,7 @@ type Section = {
 }
 
 const sections: readonly Section[] = [
-  { id: 'appearance', label: t('外观', 'Look'), icon: 'outfit', pages: ['kits', 'skin', 'outfit', 'effects'] },
+  { id: 'appearance', label: t('外观', 'Look'), icon: 'outfit', pages: ['kits', 'skin', 'outfit', 'closet', 'effects'] },
   { id: 'stations', label: t('工位', 'Desk'), icon: 'stations', pages: ['stations'] },
   { id: 'behavior', label: t('动作', 'Actions'), icon: 'traits', pages: ['traits', 'paw'] },
   { id: 'input', label: t('键鼠', 'Input'), icon: 'input', pages: ['input'] },
@@ -51,11 +52,17 @@ function useRolePage() {
   return Object.keys(characters).length > 3
 }
 
+export function compactWardrobe() {
+  return !actor.presets.length && actor.slots.length > 0 &&
+    actor.slots.filter(key => (actor.wardrobe[key]?.length ?? 0) > 1).length <= 1
+}
+
 function availablePages(): Set<Page> {
   const available = new Set<Page>(['skin', 'input', 'display', 'tools', 'settings'])
   if (useRolePage()) available.add('roles')
-  if (actor.presets.length || actor.slots.length) available.add('kits')
-  if (actor.slots.length) available.add('outfit')
+  if (actor.presets.length) available.add('kits')
+  else if (actor.slots.length) available.add('closet')
+  if (actor.slots.length && !compactWardrobe()) available.add('outfit')
   if (actor.stations) available.add('stations')
   if (actor.personalities.length > 1 || actor.moves.length || 'autonomous' in actor.options)
     available.add('traits')

@@ -9,7 +9,7 @@ export function randomLook(current: Look, mode: ShuffleMode = 'popular', rng = M
   if (mode === 'popular' && other.length) return pick(other).look
   const look = { ...actor.defaultLook, skin: pick(skins) }
   for (const slot of actor.slots) {
-    const available = wardrobe[slot].filter((item) => item.id !== 'none')
+    const available = wardrobe[slot].filter((item) => !actor.presets.length || item.id !== 'none')
     const chance = { hat: 1, face: 0.48, scarf: 0.62, cape: 0.35, desk: 1 }[slot]
     if (available.length && rng() < chance) Object.assign(look, { [slot]: pick(available).id })
   }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { bundleScript, copyAssets } from './siteAssets.mjs'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -184,12 +185,37 @@ try {
     )
     // 验证正式注册的第二角色毛球（puff）可直接在顶栏切换、换肤、预览动作并保留猫咪状态
     const catBefore = await page.evaluate(() => localStorage['cat.look'])
-    await page.locator('.role-chip[data-role="puff"]').click()
     await page.locator('.top-tab[data-section="appearance"]').click()
-    await page.locator('.subtab[data-page="skin"]').click()
+    await page.locator('.subtab[data-page="kits"]').click()
+    await page.locator('.role-chip[data-role="puff"]').click()
+    assert.equal(await page.locator('.subtab[data-page="skin"]').getAttribute('aria-selected'), 'true')
+    assert.equal(await page.locator('.subtab[data-page="kits"], .subtab[data-page="outfit"]').count(), 0)
+    const puffLook = () => page.evaluate(() => JSON.parse(localStorage['puff.look']))
     await page.getByRole('button', { name: '焦糖布丁', exact: true }).click()
+    await page.getByRole('button', { name: '抹茶芽芽', exact: true }).click()
+    assert.equal((await puffLook()).hat, 'sprout')
+    await page.locator('.stage-shortcut').click()
+    assert.equal(await page.locator('.station-scenes [data-mode]').count(), 2)
+    await page.locator('.station-scenes [data-mode="companion"]').click()
+    await page.getByRole('button', { name: '试按 空格' }).click()
+    await page.locator('.top-tab[data-section="appearance"]').click()
+    await page.getByRole('button', { name: '随机一套' }).click()
+    assert.equal((await puffLook()).stationMode, 'companion')
+    await page.getByRole('button', { name: '撤销' }).click()
+    assert.equal((await puffLook()).skin, 'caramel')
+    assert.equal((await puffLook()).hat, 'sprout')
+    await page.getByRole('button', { name: '保存搭配' }).click()
+    await page.getByRole('textbox', { name: '套装名称' }).fill('毛球试穿')
+    await page.getByRole('button', { name: '保存套装' }).click()
+    await page.getByRole('button', { name: '毛球试穿', exact: true }).waitFor()
     await page.locator('.top-tab[data-section="behavior"]').click()
+    assert.equal(await page.getByRole('switch', { name: '日常彩蛋' }).count(), 0)
+    await page.getByRole('button', { name: '腼腆', exact: true }).click()
     await page.getByRole('button', { name: '崩溃尖叫', exact: true }).click()
+    await page.getByRole('button', { name: '抱鱼蹬蹬', exact: true }).click()
+    await page.reload()
+    assert.equal((await puffLook()).stationMode, 'companion')
+    assert.equal(await page.evaluate(() => localStorage['puff.personality']), 'shy')
     await page.locator('.role-chip[data-role="cat"]').click()
     assert.equal(await page.evaluate(() => localStorage['cat.look']), catBefore)
     assert.equal(await focusCalls(), 1, '热更新或重载不能再次聚焦设置窗')
@@ -223,6 +249,12 @@ try {
     ])
     assert.ok(await background.evaluate(() => window.sheetSize > 10000))
     assert.deepEqual(errors, [])
+    const drawing = await browser.newPage()
+    await drawing.addScriptTag({
+      type: 'module', content: execFileSync('bun', ['build', 'scripts/puff-check.ts', '--target=browser'], { encoding: 'utf8' }),
+    })
+    console.log(engine.name(), '毛球键心与动画边界', await drawing.evaluate(() => window.checkPuff()))
+    await drawing.close()
     await checkDesktop(browser, site.url)
     if (engine === chromium) await checkRoles(browser, dir, site.url)
   } finally {

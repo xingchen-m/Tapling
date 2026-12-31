@@ -115,7 +115,8 @@ export function previewStage(
     shortcut.hidden = !kits || !actor.stations
     const hasPointer = actor.stations?.groups.some(group => group.id === 'pointer')
     const isKeyboard = value.stationMode === 'pointer' || value.stationMode === 'typing'
-    shortcut.ariaLabel = shortcutLabel.textContent = !hasPointer ? t('工位与玩法', 'Workstation')
+    shortcut.ariaLabel = shortcutLabel.textContent = !hasPointer || actor.stations?.groups.some(group => group.scene)
+      ? t('工位与玩法', 'Workstation')
       : isKeyboard ? t('体验键鼠工位', 'Try a workstation') : t('换上键鼠工位', 'Equip mouse & keys')
 
     syncMode()

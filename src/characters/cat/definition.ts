@@ -21,7 +21,11 @@ export const cat = {
   defaultLook,
   slots,
   labels: catLabels,
-  computer: { defaultDesk: 'computer', includes: isComputer },
+  computer: {
+    defaultDesk: 'computer', includes: isComputer, shortcuts: true,
+    burst: { name: '速打火苗和停手擦汗', english: 'Typing flame and cooldown wipe' },
+  },
+  dailyMoments: true,
   wardrobe,
   options: interactionDefaults,
   interactions: [

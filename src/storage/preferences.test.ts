@@ -74,6 +74,34 @@ it('损坏的记录回落到默认值', () => {
   })
 })
 
+it('老毛球的抹茶、草莓和木桌在穿搭、衣橱、分享码中统一转换，不覆盖源数据', () => {
+  const legacy = JSON.stringify({ skin: 'matcha', hat: 'none', stationMode: 'typing', desk: 'wood' })
+  const store = memory({
+    'puff.look': legacy,
+    'puff.customPresets': JSON.stringify([{ id: 'user-old', name: '珍藏', look: { skin: 'berry', desk: 'wood' } }]),
+    'puff.favorites': '["user-old"]',
+  })
+  try {
+    selectCharacter('puff')
+    expect(loadout()).toMatchObject({ skin: 'cream', hat: 'sprout', desk: 'computer', stationMode: 'pointer' })
+    expect(store.getItem('puff.look')).toBe(legacy)
+    expect(getCustomPresets()[0].look).toMatchObject({ skin: 'cream', hat: 'strawberry' })
+    expect(getFavorites()).toEqual(['user-old'])
+    const imported = importPreset(JSON.stringify({ name: '抹茶', character: 'puff', version: 1, look: JSON.parse(legacy) }))
+    expect(imported.look).toEqual(readLook(store))
+    expect(chooseStation('companion')).toBe(true)
+    wear({ ...imported.look, skin: 'soot' })
+    expect(loadout()).toMatchObject({ skin: 'soot', hat: 'sprout', stationMode: 'companion' })
+    save('hat', 'crown')
+    expect(loadout().hat).toBe('none')
+    selectCharacter('cat')
+    save('hat', 'sprout')
+    expect(loadout().hat).toBe('none')
+  } finally {
+    selectCharacter('cat')
+  }
+})
+
 it('套装排序和穿戴，换单件不改动配方', () => {
   memory()
   const kits = [2, 1].map((rank) => ({

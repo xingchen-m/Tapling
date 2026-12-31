@@ -70,12 +70,34 @@ export function stationPage(parent: HTMLElement, actions: Actions) {
   const { look, mode, resume } = readStation()
   const groups = actor.stations!.groups
   const group = groups.find(item => item.id === mode)!
-  const tabs = element(parent, 'div', 'segmented station-modes')
-  tabs.setAttribute('role', 'group')
-  tabs.ariaLabel = t('玩法', 'Play style')
   const choose = (id: StationMode, desk?: MascotDesk) => {
     if (chooseStation(id, desk)) actions.refresh()
   }
+  if (group.scene && groups.every(item => item.scene && item.desks.length <= 1)) {
+    const scenes = element(parent, 'div', 'grid station-scenes')
+    scenes.setAttribute('role', 'group')
+    scenes.ariaLabel = t('玩法', 'Play style')
+    for (const { id, scene, desks } of groups) {
+      if (!scene) continue
+      const selected = group.id === id
+      const card = action(scenes, t(scene.name, scene.english), () => { if (!selected) choose(id) }, 'card')
+      card.dataset.mode = id
+      card.setAttribute('aria-pressed', String(selected))
+      card.style.setProperty('--backdrop', actor.skins[look.skin].backdrop)
+      card.replaceChildren(thumbnail({ ...look, desk: desks[0] ?? look.desk }, 'full', false, id))
+      element(card, 'strong', 'caption', t(scene.name, scene.english))
+      if (selected) element(card, 'span', 'tick').innerHTML = icon('check')
+    }
+    element(parent, 'p', 'hint scene-hint', t(group.scene.description, group.scene.hint))
+    const title = element(parent, 'div', 'station-title')
+    element(title, 'h2', '', t('本地试玩，无需授权', 'Try locally without permission'))
+    const stop = inputLink(title, actions.openInput)
+    const cleanup = trialTools(parent, actions.trial, undefined, ['KeyA', 'KeyK', 'Space'])
+    return () => { stop(); cleanup() }
+  }
+  const tabs = element(parent, 'div', 'segmented station-modes')
+  tabs.setAttribute('role', 'group')
+  tabs.ariaLabel = t('玩法', 'Play style')
   for (const { id } of groups) {
     const btn = action(tabs, modes[id].title, () => { if (group.id !== id) choose(id) })
     btn.dataset.mode = id

@@ -1,4 +1,4 @@
-// 这个入口仅用于临时测试包。正式应用只注册猫咪。
+// 这个入口仅用于在猫咪和毛球之外再注册示例鸭子。
 import assert from 'node:assert/strict'
 import { bundleScript } from './siteAssets.mjs'
 import { writeFileSync } from 'node:fs'

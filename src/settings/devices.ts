@@ -184,11 +184,10 @@ export function devices(parent: HTMLElement, controls: Controls, refresh: () => 
   const config = element(parent, 'section', '')
   element(config, 'h2', '', t('键盘', 'Keyboard'))
   const keyboard: [ControlSwitch, string][] = [['keyboard', t('键盘响应', 'Keyboard response')]]
-  if (actor.computer) keyboard.push(
-    ['depress', t('键帽按压', 'Depress keys')],
-    ['typing', t('退格问号和复制彩蛋', 'Backspace and copy reactions')],
-    ['burst', t('速打火苗和停手擦汗', 'Typing flame and cooldown wipe')],
-  )
+  if (actor.computer) keyboard.push(['depress', t('键帽按压', 'Depress keys')])
+  if (actor.computer?.shortcuts) keyboard.push(['typing', t('退格问号和复制彩蛋', 'Backspace and copy reactions')])
+  const burst = actor.computer?.burst
+  if (burst) keyboard.push(['burst', t(burst.name, burst.english)])
   switches(config, controls, keyboard, refresh)
   const title = t('键帽显示模式', 'Keycap mode')
   element(config, 'h2', '', title)

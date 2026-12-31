@@ -6,7 +6,8 @@ export function characterKey(field: string) {
 export function normalizeLook(input: unknown): Look {
   const result = { ...actor.defaultLook }
   if (!input || typeof input !== 'object' || Array.isArray(input)) return result
-  const data = input as Record<string, unknown>
+  const raw = input as Record<string, unknown>
+  const data = actor.upgradeLook?.(raw) ?? raw
   if (typeof data.skin === 'string' && skins.includes(data.skin)) result.skin = data.skin
   for (const slot of actor.slots) {
     const item = wardrobe[slot].find((it) => it.id === data[slot])

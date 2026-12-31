@@ -77,7 +77,11 @@ export function loadout() {
 }
 
 export function wear(look: Look) {
-  restoreStation(look)
+  // 仅有一张桌子的角色，试穿、随机和衣橱都不能把陪伴场景切回办公。
+  if (actor.stations && wardrobe.desk.length === 1) {
+    const current = readStation()
+    restoreStation(look, current.mode, current)
+  } else restoreStation(look)
 }
 export function clearSlot(slot: Slot) {
   if (actor.slots.includes(slot)) save(slot, actor.defaultLook[slot])

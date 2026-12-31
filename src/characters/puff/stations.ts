@@ -1,20 +1,24 @@
 import type { StationCatalog } from '../../shared/stations'
 
-export const puffDesks = [
-  { id: 'computer', name: 'Doodle desk' },
-  { id: 'wood', name: 'Study desk' },
-] as const
-
-export const puffLabels = {
-  computer: '涂鸦键鼠桌',
-  wood: '极简木桌',
-} as const
-
+// 键盘和鼠标同时在场，由最近的输入决定用一只爪还是两只爪。
 export const puffStations: StationCatalog = {
-  defaultMode: (desk) => (desk === 'computer' ? 'pointer' : 'typing'),
+  defaultMode: () => 'pointer',
   groups: [
-    { id: 'pointer', desks: ['computer'] },
-    { id: 'typing', desks: ['computer', 'wood'] },
-    { id: 'companion', desks: [] },
+    {
+      id: 'pointer', desks: ['computer'],
+      scene: {
+        name: '键鼠搭档', english: 'Desk buddy',
+        description: '双爪分区打字，移动鼠标时腾出一只爪。连打后停手，看看它的表情。',
+        hint: 'Type with both paws. Move the mouse to free one paw. Try a typing sprint, then pause.',
+      },
+    },
+    {
+      id: 'companion', desks: [],
+      scene: {
+        name: '抱鱼陪伴', english: 'Fish cuddles',
+        description: '按键时轻轻踩鱼，点鱼肚子看它抱紧蹬腿。试试摸头，或轻点尾巴。',
+        hint: 'Type to knead the fish. Tap its belly for bunny kicks, stroke the head or tap the tail.',
+      },
+    },
   ],
 }
