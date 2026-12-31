@@ -166,6 +166,7 @@ async function mount() {
     director.resolve(scene, now, loadout, dragging || !!pressed, reduced, preview || (checking && !testClock), testClock)
     hitTest = actor.render(ctx, width, height, scene, vfx, {
       dark,
+      transition: director.transition,
       head: director.head,
       moment: director.moment,
       effort: director.effort,

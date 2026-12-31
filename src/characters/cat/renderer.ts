@@ -23,11 +23,13 @@ import { capes, hats, neckwear } from './outfits/wardrobe'
 import { getPalette } from '../../engine/render/palette'
 import type { MascotAppearance } from '../../shared/types'
 
+import type { PostureTransition } from './actions/transition'
 import type { WorkCue } from './actions/working'
 import type { Moment } from './actions/moments'
 import { paintMoment } from './actions/momentArt'
 
 export interface RenderOptions {
+  transition?: PostureTransition
   head?: Readonly<WorkCue>
   moment?: Moment
   effort?: number
@@ -272,7 +274,7 @@ export function renderMascotScene(
   pose.y += 0.18 * cat.hide + 0.255 * cat.hide ** 2 + 0.357 * cat.hide ** 5
   pose.x += slide * 0.215 + cat.sway * 0.061 * (1 - slide)
   pose.tilt += cat.sway * 0.098 * (1 - cat.hide) - 0.16 * cat.hide
-  const cutoff = atTable || (board && cat.hide > 0) ? CAT_DESK_Y : undefined
+  const cutoff = atTable || (board && (cat.hide > 0 || opts.transition?.clipping)) ? CAT_DESK_Y : undefined
   // 待机逐渐转为慢呼吸，用真实闲置时长取相位，睡眠降帧后仍保持原来的呼吸周期。
   const rest =
     !snap.activity && (snap.expression === 'drowsy' || snap.expression === 'sleep') && !dragActive
@@ -306,6 +308,7 @@ export function renderMascotScene(
     pose.squash += drive * .036
     pose.tilt += drive * play.side * .028
   }
+  opts.transition?.apply(pose)
   const squash = snap.squash * 0.16 + pose.squash
   const bounceY = opts.reducedMotion ? rest * 0.045 : idle * 0.016 + rest * (0.045 - inhale * 0.027)
   // 轻流苏先摆，围巾和厚披风依次跟进。弹簧只驱动末端，佩戴点始终贴合本帧头肩。

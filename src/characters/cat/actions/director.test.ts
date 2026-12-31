@@ -6,6 +6,7 @@ import { interactionDefaults } from '../options'
 import { defaultLook } from '../presets'
 import { ActionDirector } from './director'
 import { Moments } from './moments'
+import { PostureTransition } from './transition'
 
 function replay(options: Partial<MascotLoadout> = {}) {
   const loadout: MascotLoadout = {
@@ -168,6 +169,22 @@ it('关闭特效或减少动态时保留落键并屏蔽额外表演', () => {
     expect(director.moment).toBeUndefined()
     expect(director.effort).toBe(0)
   }
+})
+
+it('从上一帧接续，多次打断不跳回起点，减少动态时直接到位', () => {
+  const transition = new PostureTransition()
+  const move = (phase: string, now: number, y: number, immediate = false) => {
+    transition.begin(phase, now, phase === 'peekaboo', immediate)
+    const pose = { x: 0, y, tilt: 0, squash: 0, lookX: 0, lookY: 0, leftEye: 1, rightEye: 1 }
+    transition.apply(pose)
+    return pose.y
+  }
+  expect(move('peekaboo', 0, 1)).toBe(1)
+  expect(move('input', 16, 0)).toBeGreaterThan(0.95)
+  expect(move('input', 95, 0)).toBeCloseTo(0.5)
+  expect(move('touch', 111, 1)).toBeLessThan(0.55)
+  expect(move('touch', 320, 1)).toBe(1)
+  expect(move('input', 336, 0, true)).toBe(0)
 })
 
 it('摸头未结束时即使光标停在头顶也不再触发第二个躲藏动作', () => {

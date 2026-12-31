@@ -1,11 +1,13 @@
 import type { MascotInputEvent, MascotLoadout } from '../../../shared/types'
 import type { MascotSnapshot } from '../brain'
+import { PostureTransition } from './transition'
 import { Moments, type Moment } from './moments'
 
 type Action = 'drag' | 'input' | 'interact' | 'work' | 'surprise' | 'idle' | 'drowsy' | 'sleep' | 'rest'
 
 // 每个窗口有独立的时间线。采样器只提供候选姿势，绘制前统一决定哪些可以同帧出现。
 export class ActionDirector {
+  readonly transition = new PostureTransition()
   readonly head = { tilt: 0, glance: 0, lift: 0, blink: 0 }
   action: Action = 'rest'
   moment?: Moment
@@ -15,10 +17,11 @@ export class ActionDirector {
   constructor(private readonly moments = new Moments()) {}
 
   get moving() {
-    return this.moments.moving
+    return this.moments.moving || this.transition.moving
   }
 
   reset() {
+    this.transition.reset()
     this.moments.reset()
     this.moment = undefined
     this.effort = 0
@@ -109,6 +112,14 @@ export class ActionDirector {
     else if (idle || this.moment?.kind === 'hello' || this.moment?.kind === 'yawn') this.action = 'idle'
     else if (s.work || this.moment || this.effort) this.action = 'work'
     else this.action = s.expression === 'drowsy' ? 'drowsy' : 'rest'
+
+    const phase =
+      this.moment?.kind ??
+      s.reaction ??
+      s.surprise?.kind ??
+      (s.pastime && !s.pastime.returning ? s.pastime.kind : undefined) ??
+      (s.touch ? 'touch' : this.action)
+    this.transition.begin(phase, now, s.cat.hide > 0, reduced || s.dragging)
   }
 
   paint(ctx: CanvasRenderingContext2D, width: number, height: number, now: number, combo: boolean) {
