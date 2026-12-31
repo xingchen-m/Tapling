@@ -4,7 +4,7 @@
 
 ## 怎么复测
 
-需要 Bun、Node.js 和本机已有的 Chromium 或 Chrome Headless Shell。在仓库根目录执行以下命令。若 `chromium` 已在 PATH 中，可以省略环境变量。
+需要 Bun、Node.js 和 Chrome Headless Shell。默认从 Playwright 缓存查找，也可在仓库根目录执行以下命令指定路径。
 
 ```sh
 CHROMIUM_PATH="/path/to/chrome-headless-shell" bun run bench

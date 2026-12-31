@@ -9,7 +9,9 @@
     "package": "tauri build",
     "typecheck": "tsc --noEmit",
     "bench": "node scripts/bench.mjs",
-    "smoke": "bun run build && node scripts/smoke.mjs",
+    "smoke": "node scripts/smoke.mjs && node scripts/transitions.mjs",
+    "smoke:webkit": "node scripts/smoke.mjs --webkit",
+    "test:background": "bun run typecheck && bun run test && bun run smoke",
     "test": "vitest run --pool threads --experimental.fsModuleCache"
   },
   "devDependencies": {

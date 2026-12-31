@@ -66,10 +66,17 @@ bun run dev
 | --- | --- |
 | `bun run typecheck` | 检查 TypeScript 类型 |
 | `bun run test` | 运行单元测试 |
+| `bun run test:background` | 开发时的后台回归，包含类型、单测、设置页和动作打断测试 |
+| `bun run smoke` | 在临时目录用 Chromium Headless Shell 验证设置、隐藏采样和动作过渡，不启动桌宠 |
+| `bun run smoke:webkit` | 单独用 WebKit 复查设置及隐藏采样 |
 | `bun run bench` | 用本地无头 Chromium 测量动画性能，见[复测方法和阶段对比](docs/performance.md) |
 | `bun run build` | 编译前端与当前平台的输入辅助程序 |
 | `bun run package` | 构建当前平台的应用安装包 |
 | `bun run package --bundles app` | 仅构建 macOS 应用，输出到 `src-tauri/target/release/bundle/macos/Tapling.app` |
+
+后台回归和性能测试默认查找 Playwright 缓存中的 Chrome Headless Shell，优先使用匹配版本。首次使用可运行 `bunx playwright install --only-shell chromium`，也可以通过 `CHROMIUM_PATH` 指定可执行文件。测试只向隔离页面发送模拟事件，不需要开启全局键鼠响应。
+
+需要原生检查时，在当前版本构建完成后单独运行 `cargo run --manifest-path src-tauri/Cargo.toml --features custom-protocol -- --motion-check`。应用在隐藏的 WebView 中采样，将 `motion-check.png` 保存到应用缓存目录后退出。该命令使用构建产物，前端修改后先运行 `bun run build`。日常开发可以直接用 `bun run test:background`，不会改写开发版构建产物。
 
 ### macOS 本地打包与输入监控
 

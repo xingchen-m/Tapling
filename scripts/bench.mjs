@@ -1,4 +1,5 @@
 // 无头 Chromium 的动画基准。仅在临时副本中接入采样点和模拟输入。
+import { chromiumShell } from './headless.mjs'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
@@ -20,7 +21,7 @@ function bundle(dir) {
   const code = readFileSync(file, 'utf8')
   const entry = code.includes('function dispatchInput(') ? 'dispatchInput' : 'event => brain.onInput(event)'
   const probe = code
-    .replaceAll('now: () => performance.now() / 1000', '$& + window.shiftClock')
+    .replaceAll('() => performance.now() / 1000', '$& + window.shiftClock')
     .replace(
       'hitTest = actor.render',
       `
@@ -183,7 +184,7 @@ let child
 try {
   const script = bundle(dir)
   child = spawn(
-    process.env.CHROMIUM_PATH || 'chromium',
+    chromiumShell(),
     ['--headless', '--remote-debugging-pipe', '--no-first-run', '--user-data-dir=' + join(dir, 'profile')],
     { stdio: ['ignore', 'ignore', 'inherit', 'pipe', 'pipe'] },
   )

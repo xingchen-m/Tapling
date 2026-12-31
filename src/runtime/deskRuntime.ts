@@ -46,12 +46,15 @@ async function mount() {
     lastGreeting: () => greeted,
     greet: day => { greeted = day },
   } : undefined)
+  let checkTime = 0
+  const clockNow = checking ? () => checkTime : () => performance.now()
+  const brainTime = checking ? () => checkTime / 1000 : () => performance.now() / 1000
   let testClock = 0
   let testIdle = 0
   const director = new ActionDirector(moments)
   let restUntil = 0
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
-  let brain = new actor.Brain({ now: () => performance.now() / 1000, autonomous: !preview && !checking })
+  let brain = new actor.Brain({ now: brainTime, autonomous: !preview && !checking })
   let vfx = new actor.Effects()
   let dark = false
   let profile = getPerformanceProfile()
@@ -109,14 +112,14 @@ async function mount() {
   let reduced = motion.matches
   function syncMotion() {
     reduced = motion.matches
-    if (reduced || document.hidden) director.reset()
+    if (reduced || (!checking && document.hidden)) director.reset()
     if (reduced) vfx.clear()
-    brain.setMotionEnabled(!reduced && !document.hidden && !pressed)
+    brain.setMotionEnabled(!reduced && (checking || !document.hidden) && !pressed)
   }
 
   function resize() {
-    width = Math.max(1, canvas.clientWidth)
-    height = Math.max(1, canvas.clientHeight)
+    width = checking ? 260 : Math.max(1, canvas.clientWidth)
+    height = checking ? 220 : Math.max(1, canvas.clientHeight)
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
     const pw = Math.ceil(width * dpr)
     const ph = Math.ceil(height * dpr)
@@ -126,7 +129,7 @@ async function mount() {
     }
     ctx!.setTransform(dpr, 0, 0, dpr, 0, 0)
     lastDraw = 0
-    draw(performance.now())
+    draw(clockNow())
   }
 
   function updateInteractive(next: boolean) {
@@ -149,7 +152,7 @@ async function mount() {
 
   function draw(now: number, snap = brain.update(0, moments.moving)) {
     // 首帧使用本机保存的搭配。
-    if (disposed || hidden || document.hidden || !ctx || !loadout || !width || !height) return
+    if (disposed || hidden || (!checking && document.hidden) || !ctx || !loadout || !width || !height) return
     const maxStep = snap.idleSeconds >= 90 ? 0.2 : 0.06
     const dt = lastDraw ? Math.min(maxStep, Math.max(0, now - lastDraw) / 1000) : 1 / 60
     lastDraw = now
@@ -199,20 +202,20 @@ async function mount() {
     if (!disposed && !hidden && !document.hidden && !raf) raf = requestAnimationFrame(tick)
   }
   function wakeFrame() {
-    if (disposed || hidden || document.hidden) return
+    if (checking || disposed || hidden || document.hidden) return
     boostUntil = performance.now() + 160
     if (timer) clearTimeout(timer)
     queueFrame()
   }
   function dispatchInput(event: MascotInputEvent) {
-    if (hidden || document.hidden || disposed) return
+    if (hidden || (!checking && document.hidden) || disposed) return
     if (event.type === 'mouseMove' && (interactive || pressed)) return
     // 媒体查询可能已变化但 change 事件尚未到达，不能为这一次按键生成浮字。
     if (motion.matches !== reduced) syncMotion()
     const sleeping = brain.idleSeconds >= 90
     if (!brain.onInput(event)) return
     if (loadout && !reduced && loadout.effects !== 'off')
-      director.input(event, performance.now(), loadout, testClock)
+      director.input(event, clockNow(), loadout, testClock)
     if (event.type === 'keyDown' && event.zone !== 'mod' && !event.repeat &&
       !preview && !checking && loadout?.controls?.countKeys) tally()
     if (sleeping) vfx.clear()
@@ -239,7 +242,7 @@ async function mount() {
       brain.dispose()
       director.reset()
       vfx.clear()
-      brain = new actor.Brain({ now: () => performance.now() / 1000, autonomous: !preview })
+      brain = new actor.Brain({ now: brainTime, autonomous: !preview })
       vfx = new actor.Effects()
       hitTest = undefined
       pressed = null
@@ -268,7 +271,7 @@ async function mount() {
         dragging = true
         brain.setDragging(true, (e.screenX - pressed.x) / 24, (e.screenY - pressed.y) / 24)
         canvas.style.cursor = 'grabbing'
-        draw(performance.now())
+        draw(clockNow())
         const start = pressed
         // 原生拖动可能先派发松手事件，异步返回时不能释放下一次按压。
         void invoke('drag')
@@ -317,7 +320,7 @@ async function mount() {
       dragging = false
       brain.setDragging(false)
 
-      draw(performance.now())
+      draw(clockNow())
     }
     // 先按松手位置更新命中，再处理点击，避免补发的指针移动抹掉刚落键的停笔计时。
     if (e?.type === 'pointerup') onPointerMove(e)
@@ -413,7 +416,9 @@ async function mount() {
     if (checking) {
       next.desk = 'computer'
       next.effects = 'full'
-      if (next.controls) Object.assign(next.controls, { keyboard: true, burst: true, moments: true })
+      next.autonomous = true
+      next.activityLevel = 'natural'
+      if (next.controls) Object.assign(next.controls, { keyboard: true, burst: true, moments: true, typing: true })
     }
     if (trialActive && !isComputer(next.desk)) next.desk = 'computer'
     // 电脑桌镜像只交换左右爪与设备，保留键帽文字和键位顺序。
@@ -431,11 +436,30 @@ async function mount() {
       next.effects === 'off'
     ) director.reset()
     applyLoadout(next)
-    draw(performance.now())
+    draw(clockNow())
+  }
+  // --motion-check 使用初始隐藏的窗口。不要挂接显示、权限、全局输入或聚焦逻辑。
+  if (checking) {
+    try {
+      refresh()
+      resize()
+      const { motionCheck } = await import('./motionCheck')
+      await motionCheck(canvas, dispatchInput, idle => {
+        testClock += 300000
+        testIdle = idle
+        director.reset()
+      }, ms => {
+        checkTime = ms
+        draw(ms)
+      })
+    } finally {
+      await invoke('quit')
+    }
+    return
   }
   const bubble = preview ? undefined : quickActions(refresh)
-  const stopInput = preview || checking ? undefined : monitor(dispatchInput)
-  const stopDisplay = preview || checking
+  const stopInput = preview ? undefined : monitor(dispatchInput)
+  const stopDisplay = preview
     ? undefined
     : mountDisplay(
         canvas,
@@ -479,14 +503,7 @@ async function mount() {
   canvas.addEventListener('dblclick', onDoubleClick)
   canvas.addEventListener('contextmenu', onContextMenu)
 
-  if (checking) await invoke('configure_display', { mode: 'interactive', top: true, size: 100 })
   resize()
-  if (checking) void import('./motionCheck').then(({ motionCheck }) => motionCheck(canvas, dispatchInput, idle => {
-    testClock += 300000
-    testIdle = idle
-    moments.reset()
-    wakeFrame()
-  }))
   if (preview) {
     // 新设置窗由 Rust 隐藏创建，首屏就绪后才显示。热更新只重绘，不能把后台窗口提到前台。
     // 主动再次打开已存在的窗口由原生 settings 命令负责。
