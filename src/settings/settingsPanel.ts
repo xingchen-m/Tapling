@@ -70,7 +70,7 @@ export function settingsPanel(
   const root = document.body
   root.className = navigator.userAgent.includes('Mac') ? 'panel is-mac' : 'panel'
 
-  const nav = navigation(root, show)
+  const nav = navigation(root, show, changed)
   const workspace = element(root, 'div', 'workspace')
   const stage = previewStage(workspace, canvas, apply, changed, () => {
     const { stationMode } = loadout()

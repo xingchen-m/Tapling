@@ -22,9 +22,14 @@ export type Page = keyof typeof pages
 
 const subLabels: Partial<Record<Page, string>> = {
   kits: t('热门套装', 'Looks'),
+  skin: t('皮肤', 'Skins'),
+  outfit: t('装扮', 'Wardrobe'),
   effects: t('视觉特效', 'Effects'),
   traits: t('性格与动作', 'Actions'),
   paw: t('互动', 'Play'),
+  display: t('桌面显示', 'Display'),
+  tools: t('辅助工具', 'Tools'),
+  settings: t('通用设置', 'General'),
 }
 
 type Section = {
@@ -42,9 +47,13 @@ const sections: readonly Section[] = [
   { id: 'app', label: t('设置', 'Settings'), icon: 'settings', pages: ['display', 'tools', 'settings'] },
 ]
 
+function useRolePage() {
+  return Object.keys(characters).length > 3
+}
+
 function availablePages(): Set<Page> {
   const available = new Set<Page>(['skin', 'input', 'display', 'tools', 'settings'])
-  if (Object.keys(characters).length > 1) available.add('roles')
+  if (useRolePage()) available.add('roles')
   if (actor.presets.length || actor.slots.length) available.add('kits')
   if (actor.slots.length) available.add('outfit')
   if (actor.stations) available.add('stations')
@@ -55,22 +64,47 @@ function availablePages(): Set<Page> {
   return available
 }
 
-export function navigation(root: HTMLElement, show: (page: Page) => void) {
+export function navigation(root: HTMLElement, show: (page: Page) => void, onRoleChange: () => void) {
   const bar = element(root, 'header', 'topbar')
-  const multiRole = Object.keys(characters).length > 1
+  const roleArea = element(bar, 'div', 'topbar-roles')
+  const navArea = element(bar, 'div', 'topbar-nav')
+  const roleEntries = Object.entries(characters)
+  const roleChips = new Map<string, HTMLButtonElement>()
+  let overflowTrigger: HTMLButtonElement | undefined
+  let overflowAvatar: HTMLElement | undefined
+  let overflowName: HTMLElement | undefined
 
-  const rolePill = multiRole
-    ? element(bar, 'button', 'role-pill role-trigger')
-    : element(bar, 'div', 'role-pill is-single')
-  if (multiRole) {
-    rolePill.ariaLabel = rolePill.dataset.tip = pages.roles
-    rolePill.onclick = () => show('roles')
+  if (roleEntries.length <= 1) {
+    const label = element(roleArea, 'span', 'role-label')
+    const avatar = element(label, 'span', 'role-avatar')
+    avatar.append(characterThumbnail(currentCharacter))
+    element(label, 'span', '', t(actor.name, actor.english))
+  } else if (roleEntries.length <= 3) {
+    const menu = element(roleArea, 'div', 'role-menu')
+    menu.setAttribute('role', 'group')
+    menu.ariaLabel = pages.roles
+    for (const [id, def] of roleEntries) {
+      const chip = element(menu, 'button', 'role-chip')
+      chip.dataset.role = id
+      chip.ariaLabel = t(def.name, def.english)
+      const avatar = element(chip, 'span', 'role-avatar')
+      avatar.append(characterThumbnail(id))
+      element(chip, 'span', '', chip.ariaLabel)
+      chip.onclick = () => {
+        if (id !== currentCharacter && selectCharacter(id)) onRoleChange()
+      }
+      roleChips.set(id, chip)
+    }
+  } else {
+    overflowTrigger = element(roleArea, 'button', 'role-chip role-trigger')
+    overflowTrigger.ariaLabel = overflowTrigger.dataset.tip = pages.roles
+    overflowAvatar = element(overflowTrigger, 'span', 'role-avatar')
+    overflowName = element(overflowTrigger, 'span', '')
+    overflowTrigger.insertAdjacentHTML('beforeend', icon('chevron'))
+    overflowTrigger.onclick = () => show('roles')
   }
-  const avatar = element(rolePill, 'span', 'role-avatar')
-  const roleName = element(rolePill, 'strong', '')
-  if (multiRole) rolePill.insertAdjacentHTML('beforeend', icon('chevron'))
 
-  const nav = element(bar, 'nav', 'top-nav')
+  const nav = element(navArea, 'nav', 'top-nav')
   nav.ariaLabel = t('桌宠设置', 'Tapling settings')
 
   const tabs = new Map<Section['id'], HTMLButtonElement>()
@@ -81,8 +115,13 @@ export function navigation(root: HTMLElement, show: (page: Page) => void) {
     if (renderedRole === currentCharacter) return
     renderedRole = currentCharacter
     lastPage.clear()
-    avatar.replaceChildren(characterThumbnail(currentCharacter))
-    roleName.textContent = t(actor.name, actor.english)
+    for (const [id, chip] of roleChips) {
+      chip.setAttribute('aria-pressed', String(id === currentCharacter))
+    }
+    if (overflowAvatar && overflowName) {
+      overflowAvatar.replaceChildren(characterThumbnail(currentCharacter))
+      overflowName.textContent = t(actor.name, actor.english)
+    }
   }
 
   for (const section of sections) {
@@ -116,7 +155,7 @@ export function navigation(root: HTMLElement, show: (page: Page) => void) {
       btn.hidden = visible.length === 0
       btn.setAttribute('aria-current', String(section.id === activeSection?.id))
     }
-    if (multiRole) rolePill.setAttribute('aria-current', String(active === 'roles'))
+    if (overflowTrigger) overflowTrigger.setAttribute('aria-current', String(active === 'roles'))
 
     const subpages = activeSection
       ? activeSection.pages.filter((page) => available.has(page))

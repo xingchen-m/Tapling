@@ -165,7 +165,7 @@ body > canvas {
 /* ==================== 2-Row Shell + 2-Column Workspace ==================== */
 .panel {
   display: grid;
-  grid-template-rows: 52px minmax(0, 1fr);
+  grid-template-rows: 44px minmax(0, 1fr);
   height: 100vh;
   background: var(--group);
   font-size: 14px;
@@ -410,67 +410,78 @@ body > canvas {
 .topbar {
   position: relative;
   z-index: 10;
-  display: flex;
+  display: grid;
+  grid-template-columns: 304px minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  height: 52px;
-  padding: 0 18px 0 16px;
+  height: 44px;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
-.panel.is-mac .topbar {
-  padding-left: 88px;
+
+.topbar-roles {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  padding: 0 10px 0 14px;
+}
+.panel.is-mac .topbar-roles {
+  padding-left: 82px;
 }
 
-.role-pill {
+.role-menu {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 32px;
-  max-width: 180px;
-  padding: 3px 11px 3px 4px;
-  border-radius: 999px;
-  background: var(--group);
-  border: 1px solid var(--line);
-  box-shadow: var(--card-bevel);
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
+  gap: 3px;
+  min-width: 0;
+}
+
+.role-label,
+.role-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px 0 5px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
   flex-shrink: 0;
 }
-.role-pill strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.role-label {
+  color: var(--ink);
+  font-weight: 600;
 }
-.role-pill.is-single {
-  cursor: default;
-  padding-right: 12px;
+.role-chip:hover {
+  background: var(--hover);
+  color: var(--ink);
 }
-.role-pill.role-trigger:hover {
-  border-color: color-mix(in srgb, var(--stroke) 52%, transparent);
-  background: var(--tint);
-  color: var(--accent);
+.role-chip[aria-pressed='true'],
+.role-chip.role-trigger[aria-current='true'] {
+  background: var(--group);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow:
+    0 1px 2px #00000014,
+    inset 0 0 0 1px var(--line);
 }
-.role-pill.role-trigger[aria-current='true'] {
-  background: var(--tint);
-  border-color: var(--stroke);
-  color: var(--accent);
+[data-appearance='dark'] .role-chip[aria-pressed='true'],
+[data-appearance='dark'] .role-chip.role-trigger[aria-current='true'] {
+  background: rgba(255, 255, 255, 0.11);
+  color: #ffffff;
+  box-shadow: none;
 }
-.role-pill svg {
-  width: 13px;
-  height: 13px;
+.role-chip svg {
+  width: 12px;
+  height: 12px;
   color: var(--muted);
-}
-.role-pill.role-trigger:hover svg,
-.role-pill.role-trigger[aria-current='true'] svg {
-  color: var(--accent);
 }
 
 .role-avatar {
-  width: 24px;
-  height: 24px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   overflow: hidden;
   background: var(--panel);
@@ -485,30 +496,35 @@ body > canvas {
   display: block;
 }
 
+/* 左侧与内容区对齐，右侧预留 >=148px 给 Windows 窗口控制按钮 */
+.topbar-nav {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+  height: 100%;
+  padding: 0 148px 0 20px;
+}
 .top-nav {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-}
-[data-appearance='dark'] .top-nav {
-  background: rgba(255, 255, 255, 0.06);
+  gap: 2px;
+  background: none;
+  padding: 0;
 }
 .top-tab {
-  height: 32px;
-  padding: 0 12px;
-  gap: 6px;
-  border-radius: 9px;
-  font-size: 13px;
-  font-weight: 550;
+  height: 28px;
+  padding: 0 10px;
+  gap: 5px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 520;
   color: var(--muted);
   white-space: nowrap;
 }
 .top-tab svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   color: currentColor;
 }
 .top-tab:hover {
@@ -516,15 +532,12 @@ body > canvas {
   background: var(--hover);
 }
 .top-tab[aria-current='true'] {
-  background: var(--group);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--ink);
   font-weight: 620;
-  box-shadow:
-    0 1px 4px #00000018,
-    inset 0 0 0 1px var(--line);
 }
 [data-appearance='dark'] .top-tab[aria-current='true'] {
-  background: var(--pill);
+  background: rgba(255, 255, 255, 0.11);
   color: #ffffff;
 }
 
