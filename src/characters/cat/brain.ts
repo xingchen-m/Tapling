@@ -1,7 +1,7 @@
 import { Surprises, type SurpriseFrame } from './actions/surprises'
 import { Affection, type TouchPose } from './actions/affection'
 import { WorkRhythm, type WorkCue } from './actions/working'
-import type { Pastime } from '../../shared/types'
+import type { ActivityLevel, Pastime } from '../../shared/types'
 import { caps } from '../../engine/input/keys'
 import type { MascotHit } from '../../engine/geometry'
 import { Computer, type ComputerFrame } from './desktop/controller'
@@ -142,6 +142,10 @@ interface BrainOptions {
 export class MascotBrain {
   private preferences: CatOptions = interactionDefaults
   private computer?: Computer
+  private level: ActivityLevel = 'natural'
+  private get pace() {
+    return this.level === 'active' ? 0.68 : 1
+  }
   private controls = controlDefaults
   private affection = new Affection()
   private surprises = new Surprises()
@@ -149,6 +153,7 @@ export class MascotBrain {
   private work = new WorkRhythm()
   configure(
     options: CatOptions & {
+      activityLevel?: ActivityLevel
       desk?: MascotDesk
       hat?: MascotHat
       face?: MascotFace
@@ -171,10 +176,13 @@ export class MascotBrain {
       this.computer.configure(controls)
       this.computer.setEffects(this.effectsEnabled && this.motionEnabled)
     } else this.computer = undefined
+    const oldLevel = this.level
+    this.level = options.activityLevel ?? 'natural'
     const old = this.preferences
-    if (old.mimic !== options.mimic) this.work = new WorkRhythm()
+    if (oldLevel !== this.level || old.mimic !== options.mimic) this.work = new WorkRhythm()
     this.preferences = options
     if (
+      oldLevel !== this.level ||
       old.autonomous !== options.autonomous ||
       old.petting !== options.petting ||
       old.surprises !== options.surprises ||
@@ -264,12 +272,12 @@ export class MascotBrain {
       if (writing && this.preferences.mimic) this.wideUntil = this.time + 0.38
     }
     this.pastime = undefined
-    this.nextPastime = this.state.idleSeconds + 15
+    this.nextPastime = this.state.idleSeconds + 15 * this.pace
     if (this.routine) this.behavior.interrupt(this.time)
     this.routine = undefined
     this.writing = writing
     const gap = deskTiming[this.state.personality].decision
-    this.nextDecision = this.time + (writing ? gap * 0.32 : gap)
+    this.nextDecision = this.time + this.pace * (writing ? gap * 0.32 : gap)
   }
 
   private wake(writing = false) {
@@ -361,6 +369,7 @@ export class MascotBrain {
     if (
       !this.pastime?.manual &&
       (!this.preferences.autonomous ||
+        this.level === 'quiet' ||
         !this.preferences.mimic ||
         !this.options.autonomous)
     )
@@ -386,7 +395,7 @@ export class MascotBrain {
       )
       this.pastime = { kind, start: this.time, duration }
       this.previous = kind
-      this.nextPastime = s.idleSeconds + duration + deskTiming[s.personality].decision * 1.6
+      this.nextPastime = s.idleSeconds + duration + deskTiming[s.personality].decision * 1.6 * this.pace
       this.nextDecision = this.time + duration + 2
     }
     if (!this.pastime) return
@@ -413,6 +422,7 @@ export class MascotBrain {
     }
     if (
       this.preferences.autonomous &&
+      this.level !== 'quiet' &&
       this.options.autonomous &&
       !this.routine &&
       this.time >= this.nextDecision &&
@@ -421,7 +431,7 @@ export class MascotBrain {
     ) {
       const kind = this.behavior.choose(this.time, { manner: this.writing ? 3 : 1.35, idle: 1 })
       this.writing = false
-      this.nextDecision = this.time + timing.decision * (0.88 + 0.3 * this.random())
+      this.nextDecision = this.time + this.pace * timing.decision * (0.88 + 0.3 * this.random())
       if (kind === 'manner' && this.reaction.idle(this.time, s.personality, this.preferences.peekaboo))
         this.behavior.start(kind, this.time)
       else if (kind === 'idle') this.behavior.start(kind, this.time)
@@ -509,7 +519,7 @@ export class MascotBrain {
       case 'keyDown':
         this.play.key(event.zone, event.capX, event.repeat)
         if (!event.repeat && event.zone !== 'mod') {
-          if (this.preferences.mimic) this.work.strike(this.time, event.zone)
+          if (this.preferences.mimic && this.level !== 'quiet') this.work.strike(this.time, event.zone)
           const gap = this.time - (this.strokes.at(-1) ?? -Infinity)
           this.strokes.push(this.time)
           s.comboHeat = clamp(s.comboHeat + (gap < 0.35 ? 0.17 : 0.04))
@@ -598,7 +608,7 @@ export class MascotBrain {
       this.pointer = undefined
       this.interrupt()
       this.returning = undefined
-      this.nextPastime = this.state.idleSeconds + dt + 15
+      this.nextPastime = this.state.idleSeconds + dt + 15 * this.pace
     }
     const s = this.state
     if (s.squash) s.squash *= Math.exp(-10 * dt)
@@ -653,6 +663,7 @@ export class MascotBrain {
       const free = idle && !performing && !this.reaction.current && s.idleSeconds < 45
       if (
         !free ||
+        this.level === 'quiet' ||
         !this.effectsEnabled ||
         !this.options.autonomous ||
         !this.preferences.surprises ||
@@ -707,6 +718,7 @@ export class MascotBrain {
       s.work =
         s.idleSeconds < 45 &&
         !s.surprise &&
+        this.level !== 'quiet' &&
         !s.touch &&
         !s.reaction &&
         !mouse.active &&
@@ -775,7 +787,7 @@ export class MascotBrain {
     this.frameTime = this.time = this.options.now?.() ?? 0
     this.routine = this.pointer = undefined
     this.previous = this.pastime = this.returning = undefined
-    this.nextPastime = 15
+    this.nextPastime = 15 * this.pace
     this.writing = false
     this.nextDecision = this.time + 7
     this.behavior = new MascotBehavior(this.state.personality, this.options.seed)

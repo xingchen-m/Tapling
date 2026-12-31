@@ -100,7 +100,7 @@ export class Moments {
     if (busy || now < this.next) return
     const pause = now - this.last
     let kind: Kind | undefined
-    if (daily && pause > 270 && pause < 1600 && this.pending) kind = this.pending
+    if (pause > 270 && pause < 1600 && this.pending) kind = this.pending
     else if (pause > 630 && pause < 2100 && this.last - this.hot < 2400) kind = 'wipe'
     else if (daily && !preview && now > this.checkDay) {
       this.checkDay = now + 1000

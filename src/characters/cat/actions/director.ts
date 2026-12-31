@@ -36,12 +36,12 @@ export class ActionDirector {
     }
     this.moments.interrupt()
     const controls = loadout.controls
-    if (!controls?.keyboard || !(controls.moments || controls.burst))
+    if (loadout.activityLevel === 'quiet' || !controls?.keyboard || !(controls.typing || controls.burst))
       return
     this.moments.key(
       now + offset,
-      controls.moments && event.zone === 'backspace',
-      controls.moments && !!event.copier,
+      controls.typing && event.zone === 'backspace',
+      controls.typing && !!event.copier,
       controls.burst,
     )
   }
@@ -57,7 +57,7 @@ export class ActionDirector {
   ) {
     const controls = loadout.controls
     this.intensity = loadout.effects === 'subtle' ? 0.5 : 1
-    const enabled = !reduced && loadout.effects !== 'off'
+    const enabled = !reduced && loadout.effects !== 'off' && loadout.activityLevel !== 'quiet'
     const dragging = blocked || s.dragging
     // 按住时 active 会在 360ms 后结束，不能拿回弹动画代替真实按压状态。
     const held = s.mod || s.play.leftHeld || s.play.rightHeld
@@ -79,7 +79,7 @@ export class ActionDirector {
     else if (held && !s.play.active) this.moments.cancelPause()
     else if (input) this.moments.interrupt()
     this.moment =
-      enabled && controls && (controls.moments || controls.burst)
+      enabled && controls && (controls.typing || controls.moments || controls.burst)
         ? this.moments.frame(
             now + offset,
             s.idleSeconds,

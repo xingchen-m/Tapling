@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { companionOptions } from './companion'
+import { companionOptions, shortcutOptions } from './companion'
 import { dayCount } from '../runtime/rhythm'
 import { controlsKey } from '../storage/controls'
 import { closetDialog } from './closet'
@@ -9,6 +9,7 @@ import { effectColors, hearts } from '../engine/effects/colors'
 import { MASCOT_PERSONALITIES } from '../engine/behavior/personalities'
 import type { MascotLoadout, PreviewMove, InteractionOptions } from '../shared/types'
 import {
+  activityLevels,
   clearOutfit,
   clearSlot,
   recordRecent,
@@ -35,7 +36,7 @@ import { icon, skinName, t, element } from './ui'
 import { profiles } from '../engine/performance'
 import { thumbnail, syncThumbnailLimit } from './thumbnail'
 import { displaySettings } from './displaySettings'
-import { devices, feedbackSettings, type Trial } from './devices'
+import { devices, dailySettings, feedbackSettings, type Trial } from './devices'
 import { inputSettings } from './inputSettings'
 import { startupSettings } from './startupSettings'
 import { version } from '../../src-tauri/tauri.conf.json'
@@ -132,11 +133,12 @@ const pages = {
   kits: t('热门套装', 'Collections'),
   skin: t('皮肤', 'Skins'),
   outfit: t('装扮', 'Wardrobe'),
-  traits: t('动作', 'Actions'),
-  paw: t('专属互动', 'Interactions'),
-  effects: t('特效系统', 'Effects'),
+  traits: t('性格与动作', 'Personality & actions'),
+  paw: t('互动', 'Interactions'),
+  effects: t('视觉特效', 'Visual effects'),
   input: t('键鼠响应', 'Input'),
   display: t('桌面显示', 'Display'),
+  tools: t('辅助工具', 'Tools'),
   settings: t('通用设置', 'General'),
 }
 
@@ -772,6 +774,22 @@ export function settingsPanel(
         break
       }
       case 'traits': {
+        const level = group(t('陪伴节奏', 'Activity'))
+        level.className = 'segmented'
+        const levels = {
+          quiet: t('安静陪伴', 'Quiet'),
+          natural: t('自然陪伴', 'Natural'),
+          active: t('活跃陪伴', 'Active'),
+        }
+        for (const id of activityLevels) {
+          action(level, levels[id], () => select('activityLevel', id))
+            .setAttribute('aria-pressed', String(value.activityLevel === id))
+        }
+        element(content, 'p', 'hint', value.activityLevel === 'quiet'
+          ? t('保留键鼠、直接互动和打盹，暂停模仿、自主表演和各类彩蛋。', 'Keep input, touch and naps. Pause mimicry, solo moves and special moments.')
+          : value.activityLevel === 'active'
+            ? t('空闲时更常玩耍，仍遵守下方开关。', 'Play more often when idle, respecting the switches below.')
+            : t('跟随你的工作节奏，空闲时偶尔活动。', 'Follow your rhythm and occasionally play when idle.'))
         const traits = group(t('性格气质', 'Temperament'))
         traits.classList.add('choices')
         for (const id of actor.personalities) {
@@ -804,6 +822,7 @@ export function settingsPanel(
           ),
           'surprises',
         )
+        dailySettings(content, refresh)
         if (actor.moves.length) {
           const moves = group(t('招牌动作预览', 'Preview moves'))
           moves.classList.add('choices')
@@ -833,9 +852,13 @@ export function settingsPanel(
             'aria-pressed',
             String(value.effects === mode),
           )
+        element(content, 'p', 'hint', t('关闭后保留按键亮起和落爪，隐藏粒子、浮动键帽和所有彩蛋。', 'Off keeps key lighting and paw presses, hiding particles, floating keys and special moments.'))
         feedbackSettings(content, refresh)
         break
       }
+      case 'tools':
+        companionOptions(content)
+        break
       case 'display':
         displaySettings(content, changed)
         break
@@ -878,7 +901,7 @@ export function settingsPanel(
         element(content, 'p', 'hint', hints[selected])
         element(content, 'h2', '', t('启动', 'Startup'))
         showStartup(content)
-        companionOptions(content)
+        shortcutOptions(content)
         const actions = group(t('桌宠', 'Companion'))
         action(actions, t('回到右下角', 'Move to bottom right'), () => void invoke('position')).prepend(
           svg('reset'),

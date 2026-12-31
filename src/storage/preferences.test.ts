@@ -290,3 +290,15 @@ it('性能模式跨窗口同步，非法值及恢复默认回到智能模式', (
   expect(storage.getItem('app.performance')).toBeNull()
   expect(getPerformanceProfile()).toBe('auto')
 })
+
+it('分离日常和键盘彩蛋，陪伴节奏按角色保存，不修改性格、穿搭和输入权限', () => {
+  const store = memory({ 'app.controls': '{"moments":false}', input: '1', 'cat.activityLevel': 'invalid' })
+  const original = loadout()
+  expect(original.activityLevel).toBe('natural')
+  expect(original.controls).toMatchObject({ moments: false, typing: false })
+  save('activityLevel', 'quiet')
+  expect(loadout()).toEqual({ ...original, activityLevel: 'quiet' })
+  expect(store.getItem('input')).toBe('1')
+  restoreDefaults()
+  expect(loadout().activityLevel).toBe('natural')
+})

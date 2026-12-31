@@ -18,6 +18,7 @@ export const controlDefaults = {
   capColor: 0,
   burst: true,
   moments: true,
+  typing: true,
   hourly: false,
   countKeys: false,
 }
@@ -29,6 +30,8 @@ export function readControls(): Controls {
   const value = { ...controlDefaults }
   try {
     const data = JSON.parse(localStorage.getItem(controlsKey) ?? '{}')
+    // 旧版本的日常彩蛋还包含问号与复印机，拆分时尊重原来的关闭选择。
+    if (data.moments === false && typeof data.typing !== 'boolean') value.typing = false
     for (const field of Object.keys(value) as (keyof Controls)[]) {
       if (field === 'capSize' || field === 'capSpeed' || field === 'capColor') {
         const [min, max] = field === 'capColor' ? [0, 3] : [75, 150]

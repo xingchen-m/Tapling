@@ -20,6 +20,9 @@ export function companionOptions(parent: HTMLElement) {
     total.textContent = t('今日敲击 ', 'Today · ') + dayCount().toLocaleString() + t(' 次 · 仅在本机记录次数', ' keys · Local count only')
   }
   update()
+}
+
+export function shortcutOptions(parent: HTMLElement) {
   element(parent, 'h2', '', t('隐藏与恢复快捷键', 'Hide or restore'))
   const keys = element(parent, 'div', 'segmented')
   const hint = element(parent, 'p', 'hint')

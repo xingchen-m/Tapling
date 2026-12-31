@@ -8,6 +8,7 @@ import { effectColors } from '../engine/effects/colors'
 import { actor, activateCharacter, characters, currentCharacter, wardrobe } from '../characters/registry'
 
 export { wardrobe }
+export const activityLevels = ['quiet', 'natural', 'active'] as const
 export const themes = ['system', 'light', 'dark'] as const
 export type Theme = (typeof themes)[number]
 export const effects = ['off', 'subtle', 'full'] as const
@@ -69,6 +70,7 @@ export function loadout(): MascotLoadout {
     controls: readControls(),
     ...look,
     ...options,
+    activityLevel: read(characterKey('activityLevel'), activityLevels, 'natural'),
     personality: read(characterKey('personality'), actor.personalities, actor.defaultPersonality),
     ink: read(characterKey('ink'), effectColors, kit?.ink ?? effectColors[0]),
     vfxTheme: kit?.vfxTheme ?? actor.skins[look.skin].vfxTheme,
@@ -98,6 +100,7 @@ export function restoreDefaults() {
   for (const field of [
     ...Object.keys(actor.options),
     'personality',
+    'activityLevel',
     'effects',
     'ink',
     'lastEffects',

@@ -422,7 +422,9 @@ async function mount() {
     canvas.style.transform = flip && !computer ? 'scaleX(-1)' : ''
     if (flip && computer && next.controls) next.controls.right = !next.controls.right
     if (
+      next.activityLevel !== loadout?.activityLevel ||
       next.autonomous !== loadout?.autonomous ||
+      next.controls?.typing !== loadout?.controls?.typing ||
       next.controls?.moments !== loadout?.controls?.moments ||
       next.controls?.burst !== loadout?.controls?.burst ||
       next.controls?.keyboard !== loadout?.controls?.keyboard ||

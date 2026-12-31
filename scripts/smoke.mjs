@@ -23,7 +23,20 @@ for (const engine of [webkit, chromium]) {
     await page.getByRole('button', { name: '随机一套' }).click()
     await page.getByRole('button', { name: '撤销' }).click()
     assert.equal(await title.innerText(), original)
-    assert.equal(await page.locator('.tab:visible').count(), 9)
+    assert.equal(await page.locator('.tab:visible').count(), 10)
+    await page.locator('[data-tip="性格与动作"]').click()
+    const natural = page.getByRole('button', { name: '自然陪伴' })
+    assert.equal(await natural.getAttribute('aria-pressed'), 'true')
+    for (const name of ['活跃陪伴', '安静陪伴', '自然陪伴']) {
+      const choice = page.getByRole('button', { name })
+      await choice.click()
+      if (name === '安静陪伴') {
+        await page.reload()
+        await page.locator('[data-tip="性格与动作"]').click()
+      }
+      assert.equal(await choice.getAttribute('aria-pressed'), 'true')
+      assert.equal(await title.innerText(), original)
+    }
     for (const tab of await page.locator('.tab:visible').all()) {
       await tab.click()
       assert.equal(await tab.getAttribute('aria-current'), 'true')
@@ -56,7 +69,7 @@ for (const engine of [webkit, chromium]) {
     await page.mouse.click(700, 422)
     assert.equal(await mirror.isChecked(), false)
     for (const mode of ['工作', '勿扰', '互动']) {
-      const button = page.getByRole('button', { name: mode, exact: true })
+      const button = page.locator('.segmented').getByRole('button', { name: mode, exact: true })
       await button.click()
       assert.equal(await button.getAttribute('aria-pressed'), 'true')
     }

@@ -99,8 +99,8 @@ it('击掌和拖动取消尚未播放的擦汗', () => {
   expect(director.action).toBe('drag')
 })
 
-it('退格只有一次同向的歪头', () => {
-  const { type, tick, director } = replay()
+it('退格只有一次同向的歪头，日常彩蛋关闭也可保留键盘反馈', () => {
+  const { type, tick, director } = replay({ controls: { ...controlDefaults, moments: false } })
   type(6, false, 'backspace')
   tick(290)
   tick(160)
@@ -159,8 +159,8 @@ it('45 秒后不启动新道具，进入睡眠才做梦，输入唤醒', () => {
   expect(director.moment).toBeUndefined()
 })
 
-it('关闭特效或减少动态时保留落键并屏蔽额外表演', () => {
-  for (const options of [{ effects: 'off' }, {}] as const) {
+it('安静、关闭特效或减少动态时保留落键并屏蔽额外表演', () => {
+  for (const options of [{ activityLevel: 'quiet' }, { effects: 'off' }, {}] as const) {
     const { type, tick, director } = replay(options)
     type()
     const reduced = !Object.keys(options).length
@@ -197,4 +197,14 @@ it('摸头未结束时即使光标停在头顶也不再触发第二个躲藏动�
   expect(frame.touch).toBeDefined()
   expect(frame.reaction).toBeUndefined()
   expect(frame.activity).toBeNull()
+})
+
+it('换装彩蛋与自动表演服从安静模式，手动点播仍可用', () => {
+  const { brain, tick } = replay({ activityLevel: 'quiet', hat: 'wizard' })
+  for (let i = 0; i < 44; i++) {
+    const s = tick(1000)
+    expect(s.reaction ?? s.surprise ?? s.pastime).toBeUndefined()
+  }
+  brain.preview('read')
+  expect(tick(640).pastime?.kind).toBe('read')
 })

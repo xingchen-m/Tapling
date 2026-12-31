@@ -68,7 +68,10 @@ export interface MascotAppearance extends MascotOutfit {
   effects: MascotEffects
 }
 
+export type ActivityLevel = 'quiet' | 'natural' | 'active'
+
 export interface MascotLoadout extends MascotAppearance, InteractionOptions {
+  activityLevel?: ActivityLevel
   vfxTheme?: VfxTheme
   controls?: Controls
   character: MascotCharacter

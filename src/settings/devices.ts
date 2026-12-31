@@ -36,6 +36,11 @@ function switches(parent: HTMLElement, options: [ControlSwitch, string][], refre
   return group
 }
 
+export function dailySettings(parent: HTMLElement, refresh: () => void) {
+  switches(parent, [['moments', t('日常彩蛋', 'Daily moments')]], refresh)
+  element(parent, 'p', 'hint', t('闲置自主动作开启时，每天挥爪一次，深夜会打哈欠，睡着后偶尔做梦。', 'With idle actions on, wave daily, yawn at night and sometimes dream.'))
+}
+
 export function feedbackSettings(parent: HTMLElement, refresh: () => void) {
   element(parent, 'h2', '', t('电脑桌特效', 'Computer desk effects'))
   switches(
@@ -46,12 +51,9 @@ export function feedbackSettings(parent: HTMLElement, refresh: () => void) {
       ['sparks', t('拍击火花', 'Tap sparks')],
       ['ring', t('鼠标点击光环', 'Click rings')],
       ['combo', t('连击增强', 'Combo boost')],
-      ['burst', t('速打彩蛋', 'Typing bursts')],
-      ['moments', t('日常彩蛋', 'Little moments')],
     ],
     refresh,
   )
-  element(parent, 'p', 'hint', t('速打彩蛋包括火苗和停手擦汗。日常彩蛋包括挥爪、退格歪头、复印机、哈欠和梦境。', 'Typing bursts include a cooldown wipe. Little moments include greetings, head tilts, a copier, yawns and dreams.'))
   const controls = readControls()
   element(parent, 'h2', '', t('浮动键帽样式', 'Floating keycaps'))
   const colors = element(parent, 'div', 'segmented')
@@ -168,6 +170,8 @@ export function devices(parent: HTMLElement, refresh: () => void, trial: Trial, 
     [
       ['keyboard', t('键盘响应', 'Keyboard response')],
       ['depress', t('键帽按压', 'Depress keys')],
+      ['typing', t('退格问号和复制彩蛋', 'Backspace and copy reactions')],
+      ['burst', t('速打火苗和停手擦汗', 'Typing flame and cooldown wipe')],
     ],
     refresh,
   )
