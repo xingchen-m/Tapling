@@ -3,6 +3,7 @@ import type { MascotDesk, MascotEffects } from '../../../shared/model'
 import type { ComputerFrame } from './controller'
 
 type Ctx = CanvasRenderingContext2D
+const capColors = ['', '#ff90ae', '#63e3d2', '#ffce58']
 const palettes = {
   computer: ['#644b42', '#e7d6c5', '#fffaf0', '#ff815e', '#ffe2b1'],
   rose: ['#80495e', '#edafbf', '#fff2f1', '#fe6b97', '#ffd6eb'],
@@ -214,22 +215,23 @@ export function paintFeedback(
     c.lineWidth = 0.026
     c.lineCap = 'round'
     const count = f.settings.combo && heat > 0.6 ? 8 : 4
+    // 同一组火花共享线宽和颜色，合并成一次描边。
+    const r = 0.083 + f.flashAge * 0.4
+    c.beginPath()
     for (let i = 0; i < count; i++) {
-      const r = 0.083 + f.flashAge * 0.4
       c.rotate((2 * Math.PI) / count)
-      c.beginPath()
       c.moveTo(0, r)
       c.lineTo(0, r + 0.042)
-      c.stroke()
     }
+    c.stroke()
     c.restore()
   }
   if (!f.settings.bubbles) return
+  const color = capColors[f.settings.capColor]
   for (let n = f.stamps.length - 1; n >= 0; n--) {
     const stamp = f.stamps[n]
     const target = caps[stamp.index] ?? cap
     const age = (f.now - stamp.at) * f.settings.capSpeed / 100
-    const color = ['', '#ff90ae', '#63e3d2', '#ffce58'][f.settings.capColor]
     const fan = n === 0 ? 0 : (n % 2 ? 1 : -1) * Math.ceil(n / 2) * 0.075
     const x = Math.max(pos.bx + 0.08, Math.min(pos.bx + width - 0.08, pos.bx + keyX(target) + fan))
     const y = pos.by + keyY(target) - 0.08 - age * 0.42 - n * 0.055

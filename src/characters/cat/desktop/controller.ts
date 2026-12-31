@@ -2,9 +2,9 @@ import { caps, zoneCap } from '../../../engine/input/keys'
 import type { MascotInputEvent, MouseButton } from '../../../shared/types'
 import { controlDefaults, type Controls } from '../../../storage/controls'
 
-type Stamp = { index: number; at: number; label: string }
+type Stamp = Readonly<{ index: number; at: number; label: string }>
 const buttonIndex = { left: 0, middle: 1, right: 2 }
-const blank = (): Stamp => ({ index: -1, at: -Infinity, label: '' })
+const blank: Stamp = Object.freeze({ index: -1, at: -Infinity, label: '' })
 
 // 事件只推进有界状态。快照仅保留仍有反馈的键，渲染器不消费事件队列。
 export class Computer {
@@ -13,7 +13,7 @@ export class Computer {
   private touched = new Float64Array(caps.length).fill(-Infinity)
   private lifted = new Float64Array(caps.length).fill(-Infinity)
   private lit = new Set<number>()
-  private stamps = Array.from({ length: 4 }, blank)
+  private stamps = new Array<Stamp>(4).fill(blank)
   private cursor = 0
   private last = zoneCap('rightMid')
   private lastTime = -Infinity
@@ -37,7 +37,7 @@ export class Computer {
     this.settings = options
   }
   private clearStamps() {
-    for (const stamp of this.stamps) stamp.at = -Infinity
+    this.stamps.fill(blank)
   }
   private clearEffects() {
     this.clearStamps()
@@ -75,10 +75,10 @@ export class Computer {
         this.lastTime = now
         if (this.effects) this.flashTime = now
         if (this.effects && this.settings.bubbles) {
-          const stamp = this.stamps[this.cursor++ % this.stamps.length]
-          stamp.index = index
-          stamp.label = e.capX === undefined ? '•' : caps[index].label
-          stamp.at = now
+          // 每次落键生成一次不可变记录，历史快照共享记录且不受后续按键影响。
+          this.stamps[this.cursor++ % this.stamps.length] = Object.freeze({
+            index, at: now, label: e.capX === undefined ? '•' : caps[index].label,
+          })
         }
         break
       }
@@ -129,7 +129,7 @@ export class Computer {
     const stamps: Stamp[] = []
     for (let n = 1; n <= this.stamps.length; n++) {
       const stamp = this.stamps[(this.cursor + this.stamps.length - n) % this.stamps.length]
-      if (now - stamp.at < 72 / this.settings.capSpeed) stamps.push({ ...stamp })
+      if (now - stamp.at < 72 / this.settings.capSpeed) stamps.push(stamp)
     }
     let pressed = this.buttons
     for (let i = 0; i < 3; i++) if (now - this.clicked[i] < 0.085) pressed |= 1 << i
