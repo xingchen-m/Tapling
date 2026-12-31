@@ -102,6 +102,9 @@ export class CatReaction {
   }
 
   trigger(move: SignatureMove | 'manner', now: number, right = false) {
+    // 每次点击仍有桌面反馈。同侧连点让当前击掌走完，换手则立即重新蓄力。
+    if (move === 'highFive' && this.move === move && this.right === right &&
+      now - this.start < signatureDurations.highFive) return
     this.reset()
     this.right = right
     if (move === 'manner') {

@@ -3,7 +3,9 @@ import { caps, capIndex, zoneCap } from '../../../engine/input/keys'
 import { controlDefaults } from '../../../storage/controls'
 import { MascotBrain } from '../brain'
 import { interactionDefaults } from '../options'
-import { layout, hitComputer } from './computer'
+import { board, hitComputer, layout, mouseButtons, mouseTarget } from './computer'
+import { mouseButtonAt } from '../standard/devices'
+import { mouseArm } from '../standard/mouse'
 import { Computer } from './controller'
 
 const down = { type: 'keyDown', zone: 'leftMid' } as const
@@ -29,6 +31,34 @@ it('分区响应匿名，同区两个键先松一个仍保持按下，超时释�
   expect(board.frame(9).lit).toEqual([])
 })
 
+it('连续修饰键状态只维持一份匿名按压，最后一次松开时键帽与动作都恢复', () => {
+  const brain = setup()
+  for (const active of [true, true, true]) {
+    brain.onInput({ type: 'mod', active })
+    brain.update(0.05)
+  }
+  const held = brain.snapshot()
+  expect(held.mod).toBe(true)
+  expect(held.computer!.contact).toBe(zoneCap('mod'))
+  expect(held.computer!.stamps).toHaveLength(1)
+  brain.onInput({ type: 'mod', active: false })
+  expect(brain.update(0.3)).toMatchObject({ mod: false, computer: { contact: -1, lit: [] } })
+})
+
+it('修饰键状态不会挤走最新按下的普通键，也不会释放同名精确键帽', () => {
+  const board = new Computer()
+  const shift = zoneCap('mod')
+  board.input({ type: 'keyDown', zone: 'mod', capX: shift }, 0)
+  board.input({ type: 'mod', active: true }, 0.1)
+  board.input({ ...down, capX: a }, 0.2)
+  board.input({ type: 'mod', active: true }, 0.3)
+  expect(board.frame(0.31).contact).toBe(a)
+  board.input({ type: 'mod', active: false }, 0.4)
+  board.input({ ...up, capX: a }, 0.5)
+  board.advance(0.8, 0.3)
+  expect(board.frame(0.8).lit).toEqual([{ index: shift, pressure: 1, exact: true }])
+})
+
 it('多键按下独立抬起，自动重复不增加连击或浮字，长按时爪尖不漂移', () => {
   const brain = setup()
   brain.onInput({ ...down, capX: a })
@@ -40,7 +70,8 @@ it('多键按下独立抬起，自动重复不增加连击或浮字，长按时�
   brain.onInput({ ...up, capX: a })
   const f = brain.update(1).computer!
   expect(f.lit.map((k) => k.index)).toEqual([d])
-  expect(layout(f, false).paws.right.x).toEqual(layout(start.computer!, false).paws.right.x)
+  expect(f.contact).toBe(d)
+  expect(f.contact).toEqual(start.computer!.contact)
   brain.onInput({ ...up, capX: d })
   expect(brain.update(0.3).computer!.lit).toEqual([])
   expect(start.computer!.lit).toHaveLength(2)
@@ -82,13 +113,12 @@ it('鼠标跟随限幅、平滑回中，换边后命中区和爪子保持一致'
   expect(f.x).toBeCloseTo(0.5, 1)
   expect(f.y).toBeCloseTo(-0.5, 1)
   expect(f.wheel).toBeLessThan(0)
-  const pos = layout(f, false)
-  expect(pos.mx).toBe(pos.paws.right.x)
-  expect(pos.mx).toBeGreaterThan(layout(f, true).mx)
-  expect(hitComputer(pos, pos.mx - 0.1, pos.my)).toBe('left')
-  expect(hitComputer(pos, pos.mx, pos.my)).toBe('middle')
-  expect(hitComputer(pos, pos.mx + 0.1, pos.my)).toBe('right')
-  expect(hitComputer(pos, pos.bx + 1.033, pos.by + 0.253)).toBe(d)
+  const target = mouseTarget(f, false)
+  const arm = mouseArm(target.fx, target.fy)
+  const center = mouseTarget(f, true)
+  expect(target.fx).toBeLessThan(center.fx)
+  expect(center).toEqual({ kind: 'mouse', fx: 0.5, fy: 0.5 })
+  expect(arm.x).toBeLessThan(mouseArm(center.fx, center.fy).x)
   board.advance(2, 1.8)
   expect(board.frame(2).x).toBeCloseTo(0)
 })
@@ -108,43 +138,94 @@ it('关闭响应释放旧状态，忽略相应设备输入且不唤醒画面', (
   expect(brain.snapshot()).toMatchObject({ idleSeconds: 2, computer: { pressed: 0, lit: [], stamps: [] } })
 })
 
-it.each([true, false])('鼠标换边后键盘爪标记跟随键盘，鼠标在右侧 %s', (right) => {
-  const board = new Computer()
-  board.configure({ ...controlDefaults, right })
-  for (const reduced of [false, true]) {
-    const { paws } = layout(board.frame(0), reduced)
-    expect(paws[right ? 'left' : 'right']).toHaveProperty('keyboard', true)
-    expect(paws[right ? 'right' : 'left']).not.toHaveProperty('keyboard')
+it('松键后落爪退回上一个仍按住的键，长按自动重复不改变顺序', () => {
+  const computer = new Computer()
+  computer.input({ ...down, capX: a }, 0)
+  computer.input({ ...down, capX: d }, 0.1)
+  computer.input({ ...down, capX: a, repeat: true }, 0.2)
+  expect(computer.frame(0.21).contact).toBe(d)
+  expect(computer.frame(0.21).lit.map(k => k.index)).toEqual([a, d])
+  computer.input({ ...up, capX: d }, 0.25)
+  expect(computer.frame(0.26).contact).toBe(a)
+  computer.input({ ...up, capX: a }, 0.3)
+  expect(computer.frame(0.31).contact).toBe(-1)
+})
+
+it.each([false, true])('全键盘键帽朝向猫咪，每一键都能按原图命中，鼠标在右侧 %s', right => {
+  const pos = layout(mouseArm(0.5, 0.5), right)
+  for (const [index, point] of pos.keyboard.keys.entries()) {
+    expect(hitComputer(pos, point.x, point.y)?.device).toBe(index)
+    expect(point.x).toBeGreaterThan(0)
+    expect(point.x).toBeLessThan(612)
+    expect(point.y).toBeLessThan(352)
+    expect(point.hand.kind).toBe('strike')
+    if (point.hand.kind === 'strike') {
+      if (point.x >= 346 && point.x <= 505) expect(point.hand.x).toBe(point.x)
+      if (point.y >= 238 && point.y <= 323) expect(point.hand.y).toBe(point.y)
+      expect(point.hand.x).toBeGreaterThanOrEqual(346)
+      expect(point.hand.x).toBeLessThanOrEqual(505)
+      expect(point.hand.y).toBeGreaterThanOrEqual(238)
+      expect(point.hand.y).toBeLessThanOrEqual(323)
+    }
   }
+  const key = (code: string) => pos.keyboard.keys[capIndex(code)!]
+  const screenX = (code: string) => right ? 612 - key(code).x : key(code).x
+  expect(screenX('Escape')).toBeGreaterThan(screenX('Backspace'))
+  expect(key('Escape').y).toBeGreaterThan(key('Space').y)
+  expect(hitComputer(pos, 0, 0)).toBeUndefined()
+  expect(pos.keyboard.keys.length).toBe(caps.length)
 })
 
-it.each([false, true])('键盘朝向猫咪，换边后键帽、点击和伸爪方向一致，鼠标在右侧 %s', (right) => {
-  const board = new Computer()
-  board.configure({ ...controlDefaults, right })
-  const frame = board.frame(0)
-  const pos = layout(frame, false)
-  caps.forEach((cap, index) => {
-    const x = pos.bx + 1.54 - (0.033 + cap.x * (1.54 - 0.066) / 14)
-    const y = pos.by + 0.494 - (0.03 + cap.y * (0.494 - 0.072) / 5)
-    expect(hitComputer(pos, x, y)).toBe(index)
+it.each([false, true])('鼠标全行程与键盘分离，三个按键和滚轮命中共用坐标，鼠标在右侧 %s', right => {
+  const computer = new Computer()
+  computer.configure({ ...controlDefaults, right, travel: 100 })
+  let gap = Infinity
+  for (const nx of [-1, 0, 1]) for (const ny of [-1, 0, 1]) {
+    computer.input({ type: 'mouseMove', nx, ny, positioned: true }, 0)
+    const { fx, fy } = mouseTarget(computer.frame(0), false)
+    const pos = layout(mouseArm(fx, fy), right)
+    const corner = pos.keyboard.mat.project(right ? 0 : board.w, 0)
+    const center = pos.mouse.project(0, 0)
+    gap = Math.min(gap, corner.x - center.x - 42)
+    for (const button of ['left', 'middle', 'right'] as const) {
+      const p = pos.mouse.project(mouseButtons[button], 18)
+      expect(hitComputer(pos, p.x, p.y)?.device).toBe(button)
+    }
+  }
+  expect(gap).toBeGreaterThan(0)
+})
+
+it.each([false, true])('经典鼠标换边后左右键同步换位，滚轮整段命中中键，鼠标在右侧 %s', right => {
+  expect(mouseButtonAt(52, 68, right)).toBe(right ? 'right' : 'left')
+  expect(mouseButtonAt(32, 46, right)).toBe(right ? 'left' : 'right')
+  for (const [x, y] of [[28, 72], [37, 60], [46, 49]]) expect(mouseButtonAt(x, y, right)).toBe('middle')
+})
+
+it('连击中各特效独立开关，开启不重播，仍保留物理按压', () => {
+  const c = new Computer()
+  c.input({ ...down, capX: a }, 0)
+  c.input({ type: 'mouseDown', button: 'left' }, 0)
+  c.input({ type: 'wheel', dy: 1 }, 0)
+  c.configure({ ...controlDefaults, bubbles: false, ripple: false, scroll: false, ring: false })
+  c.input({ ...down, capX: d }, 0.01)
+  c.input({ type: 'mouseDown', button: 'middle' }, 0.01)
+  c.configure(controlDefaults)
+  expect(c.frame(0.01)).toMatchObject({
+    contact: d, pressed: 3, wheel: 0, stamps: [], flashAge: Infinity, clickAge: Infinity, sparkAge: 0,
   })
-  const paw = (code: string) =>
-    layout({ ...frame, last: capIndex(code)!, keyAge: 0 }, false).paws[right ? 'left' : 'right']
-  expect(paw('Escape').x).toBeGreaterThan(paw('Backspace').x)
-  expect(paw('Escape').y).toBeGreaterThan(paw('Space').y)
+  c.configure({ ...controlDefaults, sparks: false })
+  c.input({ ...down, capX: a }, 0.02)
+  c.configure(controlDefaults)
+  expect(c.frame(0.02)).toMatchObject({ contact: a, flashAge: 0, sparkAge: Infinity })
 })
 
-it.each([false, true])('鼠标与键盘间距紧凑且满行程不重叠，鼠标在右侧 %s', (right) => {
-  const board = new Computer()
-  board.configure({ ...controlDefaults, right, travel: 100 })
-  const rest = layout(board.frame(0), false)
-  const restGap = right ? rest.mx - 0.18 - (rest.bx + 1.54) : rest.bx - (rest.mx + 0.18)
-  expect(restGap).toBeGreaterThan(0.08)
-  expect(restGap).toBeLessThanOrEqual(0.14)
-
-  board.input({ type: 'mouseMove', nx: right ? -1 : 1, ny: 0 }, 0)
-  board.advance(2, 2)
-  const inward = layout(board.frame(2), false)
-  const inwardGap = right ? inward.mx - 0.18 - (inward.bx + 1.54) : inward.bx - (inward.mx + 0.18)
-  expect(inwardGap).toBeGreaterThan(0)
+it('清空键盘保留鼠标按压与光环，停滚后去掉滚轮标记', () => {
+  const c = new Computer()
+  c.input(down, 0)
+  c.input({ type: 'mouseDown', button: 'right' }, 0)
+  c.input({ type: 'wheel', dy: -1 }, 0)
+  c.input({ type: 'keyUp' }, 0.01)
+  expect(c.frame(0.02)).toMatchObject({ contact: -1, lit: [], pressed: 4, clickAge: 0.02 })
+  c.advance(0.5, 0.5)
+  expect(c.frame(0.5)).toMatchObject({ pressed: 4, wheel: 0 })
 })

@@ -1,21 +1,30 @@
 import { presets, defaultLook, slots } from './presets'
 import { catSkins } from './skins'
-import { MascotBrain, tapMascot } from './brain'
+import { MascotBrain } from './brain'
 import { renderMascotScene } from './renderer'
+import { prepareAtlas } from './standard/atlas'
 import { MascotVfx } from './effects'
-import { interactionDefaults } from './options'
+import { interactionDefaults, type PreviewMove } from './options'
 import { wardrobeChoices } from './outfits/wardrobe'
+import { catLabels } from './outfits/labels'
+import { isComputer } from './desktop/computer'
 import { wardrobeSeason } from './outfits/season'
 import { personalities } from '../../engine/behavior/personalities'
-import type { CharacterDefinition } from '../registry'
+import type { CharacterDefinition } from '../contract'
+import { catStations } from './stations'
+import { createSession } from './session'
+import { drawThumbnail } from './thumbnail'
 const season = wardrobeSeason()
-export const cat: CharacterDefinition = {
+export const cat = {
   name: '猫咪',
   english: 'Cat',
+  tagline: { name: '爱拍键盘，也爱打盹', english: 'Loves typing and naps' },
   skins: catSkins,
   presets,
   defaultLook,
   slots,
+  labels: catLabels,
+  computer: { defaultDesk: 'computer', includes: isComputer },
   wardrobe: {
     face: wardrobeChoices('face'),
     desk: wardrobeChoices('desk'),
@@ -68,10 +77,22 @@ export const cat: CharacterDefinition = {
   ],
   personalities,
   defaultPersonality: 'playful',
+  prepare: prepareAtlas,
+  effects: true,
+  stations: catStations,
+  applyMirror(look, flip) {
+    if (!look.controls) return false
+    if (look.stationMode === 'typing') look.controls.right = flip
+    else if (look.stationMode === 'pointer') look.controls.right = look.controls.right !== flip
+    else return false
+    return true
+  },
+  createSession,
+  drawThumbnail,
+  checkLook: { skin: 'peach', desk: 'rose', hat: 'none', scarf: 'none', face: 'none', cape: 'none' },
   Brain: MascotBrain,
   Effects: MascotVfx,
   render: renderMascotScene,
-  tap: tapMascot,
   styleMix(look) {
     if (look.hat === 'astro' || look.hat === 'box') look.face = 'none'
     if (look.cape === 'jetpack' && look.hat !== 'astro') look.cape = 'none'
@@ -90,4 +111,8 @@ export const cat: CharacterDefinition = {
     }
     storage.setItem('cat.look', JSON.stringify(look))
   },
+} satisfies CharacterDefinition<PreviewMove> & {
+  Brain: typeof MascotBrain
+  Effects: typeof MascotVfx
+  render: typeof renderMascotScene
 }

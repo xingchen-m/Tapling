@@ -237,6 +237,8 @@ export function drawJetpackCape(ctx: CanvasRenderingContext2D, pose: CapePose, l
     for (const side of sides) {
       ctx.save()
       ctx.scale(side, 1)
+      // 罐体在肩部外侧，背架从身体背后一直连到两侧的推进器。
+      fillPath(ctx, 'M53 5 Q91 -28 149 -16 L149 4 Q94 -8 53 29 Z', '#9ab0d4', edge, 2.6)
       ctx.translate(148, -14)
       ctx.rotate(0.14)
       // 双推进器金属罐体（外展至肩侧清晰可见）
@@ -268,7 +270,7 @@ export function drawJetpackCape(ctx: CanvasRenderingContext2D, pose: CapePose, l
     for (const side of sides) {
       ctx.save()
       ctx.scale(side, 1)
-      fillPath(ctx, 'M-82 -6 L-28 24 L-38 36 L-90 6 Z', '#ff7b3a', edge, 2.4)
+      fillPath(ctx, 'M-82 -6 L-20 24 L-30 36 L-90 6 Z', '#ff7b3a', edge, 2.4)
       ctx.restore()
     }
     ctx.beginPath()

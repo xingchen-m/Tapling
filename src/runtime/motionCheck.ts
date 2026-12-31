@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import type { MascotInputEvent } from '../shared/types'
+import { capIndex } from '../engine/input/keys'
 
 // 隐藏 WebView 可能暂停 rAF 和定时器。沿用真实的输入与绘制入口，用模拟时钟采样。
 // 这张图只检查动作与绘制，帧率和 CPU 另用 bench 的真实时钟测量。
@@ -8,10 +9,11 @@ export async function motionCheck(
   send: (e: MascotInputEvent) => void,
   advance: (idle: number) => void,
   draw: (ms: number) => void,
+  equip: () => void,
 ) {
   const sheet = document.createElement('canvas')
   sheet.width = 5 * 208
-  sheet.height = 6 * 176
+  sheet.height = 7 * 176
   const g = sheet.getContext('2d')!
   g.fillStyle = '#e8edf5'
   g.fillRect(0, 0, sheet.width, sheet.height)
@@ -62,6 +64,22 @@ export async function motionCheck(
     runTo(now + [920, 945, 1580, 1170, 1450][i])
     sample(i + 25)
   }
+  // 最后一行只在检查窗口临时换装。复用真实键鼠入口，检查抬腰、落键、长按和释放。
+  advance(0)
+  equip()
+  runTo(now + 400)
+  sample(30)
+  const capX = capIndex('Escape')!
+  send({ type: 'keyDown', zone: 'leftTop', capX })
+  runTo(now + 60)
+  sample(31)
+  runTo(now + 60)
+  sample(32)
+  runTo(now + 360)
+  sample(33)
+  send({ type: 'keyUp', zone: 'leftTop', capX })
+  runTo(now + 240)
+  sample(34)
   const png = await new Promise<Blob | null>((done) => sheet.toBlob(done))
   if (!png) throw Error('无法生成动作检查图')
   await invoke('save_motion_check', await png.arrayBuffer())

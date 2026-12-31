@@ -7,6 +7,7 @@ import { defaultLook } from '../presets'
 import { ActionDirector } from './director'
 import { Moments } from './moments'
 import { PostureTransition } from './transition'
+import { resolveIntent } from './intent'
 
 function replay(options: Partial<MascotLoadout> = {}) {
   const loadout: MascotLoadout = {
@@ -47,8 +48,47 @@ function replay(options: Partial<MascotLoadout> = {}) {
       tick(90)
     }
   }
-  return { brain, director, tick, send, type }
+  return { brain, director, tick, send, type, skip: (ms: number) => { at += ms } }
 }
+
+it('长按退格跨过一次绘制间隔，松开不补演纠错或问号', () => {
+  const { type, skip, send, tick, director } = replay()
+  type(6, true, 'backspace')
+  skip(400)
+  send({ type: 'keyUp', zone: 'backspace' })
+  expect(tick(0).work).toBeUndefined()
+  expect(director.moment).toBeUndefined()
+  tick(500)
+  expect(director.moment).toBeUndefined()
+})
+
+it('失焦清键清掉待播的复制反馈，重新输入仍可触发', () => {
+  const { send, tick, director } = replay()
+  send({ type: 'keyDown', zone: 'leftBot', copier: true })
+  send({ type: 'keyUp' })
+  tick(480)
+  expect(director.moment).toBeUndefined()
+  send({ type: 'keyDown', zone: 'leftBot', copier: true })
+  send({ type: 'keyUp', zone: 'leftBot' })
+  tick(480)
+  expect(director.moment?.kind).toBe('printer')
+})
+
+it('清键后迟到的抬起事件不打断新点播，新的按压依然能接管', () => {
+  const { brain, send, tick } = replay()
+  send({ type: 'keyDown', zone: 'leftMid' })
+  send({ type: 'keyUp' })
+  brain.preview('drink')
+  const held = tick(700)
+  send({ type: 'keyUp', zone: 'leftMid' })
+  send({ type: 'mouseUp', button: 'left' })
+  send({ type: 'mod', active: false })
+  const next = tick(40)
+  expect(next.pastime!.progress).toBeGreaterThan(held.pastime!.progress)
+  expect(resolveIntent(next)).toEqual({ left: 'grip', right: 'grip', mouth: 'prop' })
+  send({ type: 'mouseDown', button: 'left' })
+  expect(resolveIntent(tick(0))).toEqual({ left: 'surface', right: 'surface', mouth: 'face' })
+})
 
 it.each([false, true])('长按、重复按键及鼠标按住期间不擦汗，左右镜像 %s', (right) => {
   const { type, tick, send, director } = replay({ controls: { ...controlDefaults, right } })
@@ -84,6 +124,55 @@ it('火苗退场后擦汗，恢复输入在首帧让出爪位，之后不补播'
   send({ type: 'keyUp', zone: 'rightMid' })
   tick(800)
   expect(director.moment).toBeUndefined()
+})
+
+it.each([false, true])('擦汗使用键盘侧独立手掌，点击鼠标当帧归还双爪，换边 %s', right => {
+  const { type, tick, send, director } = replay({ controls: { ...controlDefaults, right } })
+  type()
+  tick(560)
+  const wipe = tick(790)
+  expect(director.moment?.kind).toBe('wipe')
+  expect(resolveIntent(wipe, director.moment)[right ? 'left' : 'right']).toBe('moment')
+  send({ type: 'mouseDown', button: 'left' })
+  const click = tick(0)
+  expect(click.computer?.pressed).toBe(1)
+  expect(director.moment).toBeUndefined()
+  expect(resolveIntent(click, director.moment)).toMatchObject({ left: 'surface', right: 'surface' })
+})
+
+it('连续打字时摸头只改变表情，按键、连击和正在操作的手不被接管', () => {
+  const { type, tick, send, brain, director } = replay()
+  type(14)
+  send({ type: 'keyDown', zone: 'rightMid' })
+  brain.pet(0.8)
+  const frame = tick(90)
+  expect(frame.expression).toBe('happy')
+  expect(frame.touch?.cuddle).toBe(0)
+  expect(frame.computer?.contact).toBeGreaterThanOrEqual(0)
+  expect(director.action).toBe('input')
+  expect(director.effort).toBeGreaterThan(0)
+  expect(resolveIntent(frame)).toMatchObject({ left: 'surface', right: 'surface' })
+})
+
+it('从躲藏恢复时按键当帧亮起，身体单独沿上次姿态回到桌前', () => {
+  const { tick, send, brain, director } = replay()
+  const old = { x: 0, y: 0.8, tilt: 0, squash: 0, lookX: 0, lookY: 0, leftEye: 1, rightEye: 1 }
+  brain.preview('peekaboo')
+  const hidden = tick(620)
+  expect(resolveIntent(hidden).left).toBe('gesture')
+  director.transition.apply(old)
+  send({ type: 'keyDown', zone: 'rightMid' })
+  const first = tick(16)
+  expect(first.computer?.lit).toHaveLength(1)
+  expect(first.cat.hide).toBe(0)
+  expect(resolveIntent(first).right).toBe('surface')
+  const emerging = { ...old, y: 0 }
+  director.transition.apply(emerging)
+  expect(emerging.y).toBeGreaterThan(0.7)
+  tick(200)
+  const back = { ...old, y: 0 }
+  director.transition.apply(back)
+  expect(back.y).toBe(0)
 })
 
 it('击掌和拖动取消尚未播放的擦汗', () => {
@@ -185,6 +274,35 @@ it('从上一帧接续，多次打断不跳回起点，减少动态时直接到�
   expect(move('touch', 111, 1)).toBeLessThan(0.55)
   expect(move('touch', 320, 1)).toBe(1)
   expect(move('input', 336, 0, true)).toBe(0)
+})
+
+it('深夜哈欠闭眼张嘴，鼠标按下立即收爪，睡醒时键帽先亮再睁眼', () => {
+  const { tick, director, send } = replay()
+  tick(30000)
+  const yawn = tick(1200)
+  expect(director.moment).toMatchObject({ kind: 'yawn', reach: 1, mouth: 1, blink: 1 })
+  expect(resolveIntent(yawn, director.moment).mouth).toBe('moment')
+  send({ type: 'mouseDown', button: 'left' })
+  const interrupted = tick(16)
+  expect(director.moment).toBeUndefined()
+  expect(resolveIntent(interrupted)).toEqual({ left: 'surface', right: 'surface', mouth: 'face' })
+  send({ type: 'mouseUp', button: 'left' })
+  tick(118000)
+  expect(tick(1200).expression).toBe('sleep')
+  expect(director.moment?.kind).toBe('dream')
+  const eyes = () => {
+    const open = 1 - director.head.blink
+    const pose = { x: 0, y: 0, tilt: 0, squash: 0, lookX: 0, lookY: 0, leftEye: open, rightEye: open }
+    director.transition.apply(pose)
+    return pose.leftEye
+  }
+  expect(eyes()).toBe(0)
+  send({ type: 'keyDown', zone: 'rightMid' })
+  expect(tick(16).computer?.lit).toHaveLength(1)
+  expect(director.moment).toBeUndefined()
+  expect(eyes()).toBeLessThan(0.1)
+  tick(200)
+  expect(eyes()).toBe(1)
 })
 
 it('摸头未结束时即使光标停在头顶也不再触发第二个躲藏动作', () => {

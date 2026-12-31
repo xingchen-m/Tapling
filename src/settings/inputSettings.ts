@@ -1,24 +1,17 @@
 import { invoke } from '@tauri-apps/api/core'
-import { element, t } from './ui'
+import { element, t, toggleRow } from './ui'
 
 export function inputSettings(input: HTMLElement) {
-  const label = element(input, 'label', 'row')
-  const text = element(label, 'div', '')
-  const title = t('全局键鼠响应', 'Global input')
-  element(text, 'strong', '', title)
-  element(
-    text,
-    'p',
-    'hint',
+  const check = toggleRow(
+    input,
+    t('全局键鼠响应', 'Global input'),
+    false,
+    enabled => set(enabled ? 'enable' : 'disable'),
     t(
-      '在其他应用打字、点击或滚动时，猫咪也会跟着拍爪。',
-      'Your cat taps along when you type, click or scroll in other apps.',
+      '在其他应用打字、点击或滚动时，桌宠也会跟着回应。',
+      'Your companion responds when you type, click or scroll in other apps.',
     ),
   )
-  const check = element(label, 'input', 'switch')
-  check.type = 'checkbox'
-  check.ariaLabel = title
-  check.setAttribute('role', 'switch')
   const status = element(input, 'p', 'hint')
   status.setAttribute('role', 'status')
   const actions = element(input, 'div', 'segmented')
@@ -94,8 +87,8 @@ export function inputSettings(input: HTMLElement) {
     else if (value === 'enabled') status.textContent = t('已连接，试试敲一下键盘。', 'Connected. Try typing.')
     else
       status.textContent = t(
-        '关闭时仍可直接点击、抚摸和拖动猫咪。',
-        'You can still click, pet and drag your cat.',
+        '关闭时仍可直接点击、抚摸和拖动桌宠。',
+        'You can still click, pet and drag your companion.',
       )
   }
   function set(command: 'enable' | 'disable' | 'resume' | 'revoke') {
@@ -121,7 +114,6 @@ export function inputSettings(input: HTMLElement) {
         status.textContent = t('无法检查权限，请重启 Tapling。', 'Cannot check access. Restart Tapling.')
     }
   }
-  check.onchange = () => set(check.checked ? 'enable' : 'disable')
   window.addEventListener('storage', (e) => {
     if (e.key === 'inputStatus') sync()
   })

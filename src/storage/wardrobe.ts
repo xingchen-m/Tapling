@@ -1,4 +1,5 @@
 import { actor, skins, wardrobe } from '../characters/registry'
+import type { StationMode } from '../shared/stations'
 import { matches, type Look } from '../shared/look'
 
 export type ShuffleMode = 'popular' | 'mix'
@@ -31,16 +32,28 @@ export function randomLook(current: Look, mode: ShuffleMode = 'popular', rng = M
   return look
 }
 
+interface Entry {
+  look: Look
+  mode?: StationMode
+  resume?: StationMode
+}
+
 export class LookHistory {
-  private stack: Look[] = []
-  private current?: Look
-  observe(look: Look) {
+  private stack: Entry[] = []
+  private current?: Entry
+  observe(look: Look, mode?: StationMode, resume?: StationMode) {
     if (this.current) {
-      if (matches(this.current, look)) return
+      if (matches(this.current.look, look) && mode === this.current.mode && resume === this.current.resume) return
       if (this.stack.length >= 50) this.stack.shift()
       this.stack.push(this.current)
     }
-    this.current = look
+    this.current = { look, mode, resume }
+  }
+  get mode() {
+    return this.current?.mode
+  }
+  get resume() {
+    return this.current?.resume
   }
   get canUndo() {
     return this.stack.length > 0
@@ -48,6 +61,6 @@ export class LookHistory {
   undo() {
     const previous = this.stack.pop()
     if (previous) this.current = previous
-    return previous
+    return previous?.look
   }
 }

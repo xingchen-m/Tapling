@@ -1,3 +1,5 @@
+@import './stations.css';
+
 * {
   box-sizing: border-box;
 }
@@ -164,13 +166,20 @@ body > canvas {
   }
 }
 
-/* ==================== 3-Column Settings Shell ==================== */
+/* ==================== 2-Row Shell + 2-Column Workspace ==================== */
 .panel {
   display: grid;
-  grid-template-columns: minmax(220px, 30.4%) 60px minmax(0, 1fr);
+  grid-template-rows: 52px minmax(0, 1fr);
   height: 100vh;
   background: var(--group);
   font-size: 14px;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: 304px minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
 }
 
 .panel h2 {
@@ -180,14 +189,25 @@ body > canvas {
   margin: 22px 0 10px;
 }
 
-/* ==================== Left Live Preview Stage ==================== */
+/* ==================== Live Preview Stage ==================== */
 .stage {
-  background: #bbe1ef url('meadow.svg') center/cover;
+  --stage-tint: #dcecf9;
   position: relative;
   display: grid;
   place-items: center;
   overflow: hidden;
   isolation: isolate;
+  border-right: 1px solid var(--line);
+  background:
+    radial-gradient(circle at 50% 44%, color-mix(in srgb, var(--stage-tint) 68%, white) 0%, transparent 72%),
+    radial-gradient(circle, rgba(28, 36, 52, 0.055) 1px, transparent 1px) 0 0 / 18px 18px,
+    linear-gradient(180deg, #fafbfe 0%, color-mix(in srgb, var(--stage-tint) 24%, #f2f4f8) 100%);
+}
+[data-appearance='dark'] .stage {
+  background:
+    radial-gradient(circle at 50% 44%, color-mix(in srgb, var(--stage-tint) 22%, #232735) 0%, transparent 72%),
+    radial-gradient(circle, rgba(255, 255, 255, 0.045) 1px, transparent 1px) 0 0 / 18px 18px,
+    linear-gradient(180deg, #1b1d24 0%, #15171d 100%);
 }
 .stage::before {
   content: '';
@@ -195,7 +215,7 @@ body > canvas {
   left: 16%;
   right: 16%;
   height: 36px;
-  top: 56%;
+  top: 58%;
   background: radial-gradient(ellipse closest-side, var(--stage-shadow), transparent 78%);
   pointer-events: none;
   z-index: 0;
@@ -207,7 +227,35 @@ body > canvas {
   height: auto;
   aspect-ratio: 260/220;
   touch-action: none;
-  filter: drop-shadow(0 10px 16px #2a473222);
+  filter: drop-shadow(0 10px 16px #2a47321f);
+}
+
+.stage .retry-actor {
+  position: absolute;
+  z-index: 2;
+  background: var(--glass);
+  color: var(--accent);
+}
+
+.stage-shortcut {
+  position: absolute;
+  bottom: 82px;
+  gap: 7px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--glass);
+  border-radius: 999px;
+  box-shadow: var(--card-bevel), 0 3px 12px var(--stage-shadow);
+}
+.stage-shortcut:hover {
+  background: var(--group);
+  transform: translateY(-2px);
+}
+.stage-shortcut svg {
+  width: 16px;
+  height: 16px;
 }
 
 .capsule {
@@ -362,156 +410,164 @@ body > canvas {
   font-weight: 600;
 }
 
-/* ==================== Compact Icon Rail (60px) ==================== */
-.rail {
+/* ==================== Unified Top Bar Navigation ==================== */
+.topbar {
   position: relative;
-  z-index: 6;
+  z-index: 10;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 18px 0;
+  justify-content: space-between;
+  gap: 12px;
+  height: 52px;
+  padding: 0 18px 0 16px;
   background: var(--panel);
-  border-right: 1px solid var(--line);
-  overflow: visible;
+  border-bottom: 1px solid var(--line);
 }
-.rail-divider {
-  width: 24px;
-  height: 1px;
-  background: var(--line);
-  margin: 6px 0;
-  flex-shrink: 0;
+.panel.is-mac .topbar {
+  padding-left: 88px;
 }
 
-.role-wrap {
-  position: relative;
-  display: flex;
+.role-pill {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-}
-.role-trigger {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
+  gap: 8px;
+  height: 32px;
+  max-width: 180px;
+  padding: 3px 11px 3px 4px;
+  border-radius: 999px;
   background: var(--group);
   border: 1px solid var(--line);
-  color: var(--ink);
   box-shadow: var(--card-bevel);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  flex-shrink: 0;
 }
-.role-trigger svg {
-  width: 22px;
-  height: 22px;
+.role-pill strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.role-trigger:hover {
-  border-color: color-mix(in srgb, var(--stroke) 55%, transparent);
+.role-pill.is-single {
+  cursor: default;
+  padding-right: 12px;
+}
+.role-pill.role-trigger:hover {
+  border-color: color-mix(in srgb, var(--stroke) 52%, transparent);
   background: var(--tint);
   color: var(--accent);
 }
-.role-wrap.is-open .role-trigger {
-  border-color: var(--stroke);
+.role-pill.role-trigger[aria-current='true'] {
   background: var(--tint);
+  border-color: var(--stroke);
+  color: var(--accent);
+}
+.role-pill svg {
+  width: 13px;
+  height: 13px;
+  color: var(--muted);
+}
+.role-pill.role-trigger:hover svg,
+.role-pill.role-trigger[aria-current='true'] svg {
   color: var(--accent);
 }
 
-.role-popover {
-  position: absolute;
-  left: calc(100% + 12px);
-  top: 0;
-  min-width: 152px;
+.role-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--panel);
   display: grid;
-  gap: 2px;
-  padding: 10px 12px;
-  background: var(--glass);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid var(--line);
+  place-items: center;
+  flex-shrink: 0;
+}
+.role-avatar canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.top-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
   border-radius: 12px;
-  box-shadow: var(--shadow-pop);
-  z-index: 20;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
-.role-popover-title {
+[data-appearance='dark'] .top-nav {
+  background: rgba(255, 255, 255, 0.06);
+}
+.top-tab {
+  height: 32px;
+  padding: 0 12px;
+  gap: 6px;
+  border-radius: 9px;
   font-size: 13px;
-  font-weight: 650;
-  color: var(--ink);
-}
-.role-popover-note {
-  margin: 3px 0 0;
-  font-size: 11.5px;
+  font-weight: 550;
   color: var(--muted);
   white-space: nowrap;
 }
-.role-popover button {
-  padding: 7px 10px;
-  border-radius: 8px;
-  font-size: 13px;
-  justify-content: flex-start;
-}
-
-.tab {
-  position: relative;
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
-  color: var(--muted);
-}
-.tab svg {
-  width: 19px;
-  height: 19px;
+.top-tab svg {
+  width: 16px;
+  height: 16px;
   color: currentColor;
 }
-.tab:hover {
-  background: var(--hover);
+.top-tab:hover {
   color: var(--ink);
+  background: var(--hover);
 }
-.tab[aria-current='true'] {
-  background: var(--stroke);
-  color: white;
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--stroke) 36%, transparent);
+.top-tab[aria-current='true'] {
+  background: var(--group);
+  color: var(--ink);
+  font-weight: 620;
+  box-shadow:
+    0 1px 4px #00000018,
+    inset 0 0 0 1px var(--line);
+}
+[data-appearance='dark'] .top-tab[aria-current='true'] {
+  background: var(--pill);
+  color: #ffffff;
 }
 
-/* Pure-CSS Right-Side Hover Tooltips */
-.rail [data-tip]::before,
-.rail [data-tip]::after {
-  position: absolute;
-  top: 50%;
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity 0.14s ease,
-    transform 0.14s ease;
-  z-index: 30;
+.subnav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }
-.rail [data-tip]::before {
-  content: '';
-  left: calc(100% + 5px);
-  border: 5px solid transparent;
-  border-right-color: var(--tip-bg);
-  transform: translate(-4px, -50%);
-}
-.rail [data-tip]::after {
-  content: attr(data-tip);
-  left: calc(100% + 14px);
-  padding: 5px 10px;
+.subtab {
+  height: 30px;
+  padding: 0 11px;
   border-radius: 8px;
-  background: var(--tip-bg);
-  color: var(--tip-ink);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 550;
-  line-height: 1.2;
+  color: var(--muted);
   white-space: nowrap;
-  box-shadow: 0 6px 18px #00000028;
-  transform: translate(-4px, -50%);
 }
-.rail [data-tip]:hover::before,
-.rail [data-tip]:hover::after,
-.rail [data-tip]:focus-visible::before,
-.rail [data-tip]:focus-visible::after {
-  opacity: 1;
-  transform: translate(0, -50%);
+.subtab:hover {
+  color: var(--ink);
+  background: var(--hover);
 }
-.role-wrap.is-open .role-trigger::before,
-.role-wrap.is-open .role-trigger::after {
-  opacity: 0 !important;
+.subtab[aria-current='true'] {
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 620;
+}
+
+.roles .grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.roles .caption {
+  font-size: 15px;
+}
+.role-tagline {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  padding: 4px 10px;
 }
 
 /* ==================== Right Content Pane ==================== */
@@ -526,13 +582,13 @@ body > canvas {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 22px 24px 12px;
-  min-height: 64px;
+  gap: 10px;
+  padding: 14px 20px 10px;
+  min-height: 54px;
 }
 .toolbar h1 {
   margin: 0;
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 650;
   letter-spacing: -0.02em;
   white-space: nowrap;
@@ -580,7 +636,8 @@ body > canvas {
   position: relative;
   display: flex;
   align-items: center;
-  width: 210px;
+  width: 168px;
+  flex-shrink: 0;
 }
 .search-wrap svg {
   position: absolute;

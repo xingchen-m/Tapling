@@ -37,14 +37,16 @@ export class PostureTransition {
     const change = this.previous !== this.phase && Number.isFinite(this.time)
     if (change) {
       this.start = Math.max(this.time, this.now - 17)
-      this.duration = this.clipping || this.previous === 'sleep' ? 190 : 135
+      this.duration = this.clipping || this.previous === 'sleep' || this.previous === 'dream' ? 190 : 135
     }
     const t = this.moving ? Math.max(0, (this.now - this.start) / this.duration) : 1
     const weight = (1 - t) ** 2 * (1 + 2 * t)
     for (let i = 0; i < axes.length; i++) {
       const axis = axes[i]
-      if (change) this.delta[i] = this.last[i] - pose[axis]
-      if (weight) pose[axis] += this.delta[i] * weight
+      // 眼睛是开合比例。中途又眨眼时，旧偏差不能把新值压到负数或撑过目标。
+      const eye = axis === 'leftEye' || axis === 'rightEye'
+      if (change) this.delta[i] = eye ? this.last[i] : this.last[i] - pose[axis]
+      if (weight) pose[axis] += (eye ? this.delta[i] - pose[axis] : this.delta[i]) * weight
       this.last[i] = pose[axis]
     }
     this.time = this.now

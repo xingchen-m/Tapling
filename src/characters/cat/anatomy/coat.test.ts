@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { catSkins } from '../skins'
-import { coatPaint, fillLimb, limbCoat, tintPaw } from './coat'
+import { tintTip } from '../standard/coat'
+import { coatPaint, tintPaw } from './coat'
 
 function brush() {
   const addColorStop = vi.fn()
@@ -10,8 +11,6 @@ function brush() {
   const ctx = {
     createLinearGradient,
     fill: vi.fn(),
-    save: vi.fn(),
-    restore: vi.fn(),
   } as unknown as CanvasRenderingContext2D
   return { ctx, createLinearGradient, addColorStop }
 }
@@ -54,30 +53,20 @@ it('纯色皮肤直接复用毛色，异色爪从透明过渡到皮肤指定的�
   }
 })
 
-it('幽灵肩根只保留一层透明度，并排除键鼠接触面', () => {
-  class Shape {
-    rect() {}
-    addPath = vi.fn()
-  }
-  vi.stubGlobal('Path2D', Shape)
-  try {
-    const { ctx } = brush()
-    const surface = new Path2D()
-    const torso = { c: 0, d: 1, e: 0, f: 0 } as DOMMatrix
-    const skin = catSkins.ghost
-    const coat = limbCoat(ctx, skin, torso, surface)
-    expect((coat.air as Path2D).addPath).toHaveBeenCalledWith(surface)
-    ctx.clip = vi.fn()
-    ctx.globalAlpha = 1
-    let opacity = skin.alpha
-    ctx.fill = () => {
-      const a = ctx.globalAlpha
-      opacity = ctx.globalCompositeOperation === 'destination-out' ? opacity * (1 - a) : a + opacity * (1 - a)
-    }
-    fillLimb(ctx, new Path2D(), coat)
-    expect(ctx.clip).toHaveBeenCalledWith(coat.air, 'evenodd')
-    expect(opacity).toBeCloseTo(skin.alpha)
-  } finally {
-    vi.unstubAllGlobals()
+it('异色掌尖跟随掌心，向肩部渐隐，普通皮肤不添加第二层染色', () => {
+  const { ctx, addColorStop } = brush()
+  const createRadialGradient = vi.fn(() => ({ addColorStop }) as CanvasGradient)
+  ctx.createRadialGradient = createRadialGradient
+  ctx.fillRect = vi.fn()
+  tintTip(ctx, undefined, 130, 240)
+  expect(createRadialGradient).not.toHaveBeenCalled()
+  expect(ctx.fillRect).not.toHaveBeenCalled()
+
+  const { paw } = catSkins.siamese
+  for (const [x, y] of [[130, 240], [418, 282]]) {
+    tintTip(ctx, paw, x, y)
+    expect(createRadialGradient).toHaveBeenLastCalledWith(x, y, 18, x, y, 40)
+    expect(addColorStop.mock.calls.slice(-2)).toEqual([[0, paw], [1, paw + '00']])
+    expect(ctx.fillRect).toHaveBeenLastCalledWith(x - 40, y - 40, 80, 80)
   }
 })

@@ -104,12 +104,12 @@ export function drawHeadphonesHat(ctx: CanvasRenderingContext2D, pose: HatPose, 
   const glow = '#7be6ff'
   const pink = '#ff72b6'
   if (layer === 'back') {
-    strokePath(ctx, 'M-90 12 A94 74 0 0 1 90 12', '#1d192b', 18)
+    strokePath(ctx, 'M-90 12 A94 53 0 0 1 90 12', '#1d192b', 18)
   } else {
     // 耳机头梁
     const band = dye(ctx, -92, -70, 92, 10, '#5a527a', '#35304d', '#5a527a')
     ctx.beginPath()
-    ctx.ellipse(0, 12, 92, 69, 0, Math.PI * 1.04, Math.PI * 1.96)
+    ctx.ellipse(0, 12, 92, 53, 0, Math.PI * 1.04, Math.PI * 1.96)
     ctx.lineWidth = 17
     ctx.strokeStyle = edge
     ctx.stroke()
@@ -118,7 +118,7 @@ export function drawHeadphonesHat(ctx: CanvasRenderingContext2D, pose: HatPose, 
     ctx.stroke()
     // 内侧灯条高光
     ctx.beginPath()
-    ctx.ellipse(0, 12, 92, 69, 0, Math.PI * 1.15, Math.PI * 1.85)
+    ctx.ellipse(0, 12, 92, 53, 0, Math.PI * 1.15, Math.PI * 1.85)
     ctx.lineWidth = 3.2
     ctx.strokeStyle = '#a7a0ff88'
     ctx.stroke()
@@ -126,7 +126,7 @@ export function drawHeadphonesHat(ctx: CanvasRenderingContext2D, pose: HatPose, 
     for (const side of [-1, 1]) {
       ctx.save()
       ctx.scale(side, 1)
-      ctx.translate(49, -45)
+      ctx.translate(49, -32)
       ctx.rotate(0.46 + 0.06 * pose.swing * side)
       fillPath(ctx, 'M-22 8 Q-4 -42 2 -46 Q10 -42 22 8 Z', '#322d47', edge, 3.6)
       const inner = dye(ctx, 0, -34, 0, 4, pink, '#c94599')
@@ -188,6 +188,9 @@ export function drawFrogHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer:
     lining(ctx, '#4f8241', edge, 3.2)
   } else {
     const green = dye(ctx, 0, -64, 0, 20, '#b5ed82', '#7bc758', '#529c3f')
+    const body = 'M-99 4 C-99 -40 -52 -56 0 -56 C52 -56 99 -40 99 4 Q86 14 70 4 Q0 -14 -70 4 Q-86 14 -99 4 Z'
+    fillPath(ctx, body, green, edge, 3.8)
+    fillPath(ctx, 'M-62 -28 Q-12 -52 58 -32 Q12 -40 -62 -28 Z', '#e4ffc499')
     // 两颗萌萌蛙眼凸包
     for (const side of [-1, 1]) {
       const ex = side * 48
@@ -198,11 +201,6 @@ export function drawFrogHat(ctx: CanvasRenderingContext2D, pose: HatPose, layer:
       circle(ctx, ex - 4, ey - 4, 4.4, '#fff')
       circle(ctx, ex + 5, ey + 5, 2, '#fff')
     }
-    // 毛绒青蛙帽身
-    const body = 'M-99 4 C-99 -40 -52 -56 0 -56 C52 -56 99 -40 99 4 Q86 14 70 4 Q0 -14 -70 4 Q-86 14 -99 4 Z'
-    fillPath(ctx, body, green, edge, 3.8)
-    // 顶部绒面高光
-    fillPath(ctx, 'M-62 -28 Q-12 -52 58 -32 Q12 -40 -62 -28 Z', '#e4ffc499')
     // 小腮红 + 微笑线
     for (const side of [-1, 1]) {
       ctx.fillStyle = '#ff9fa8b0'
@@ -796,7 +794,7 @@ export function drawTwintailHat(ctx: CanvasRenderingContext2D, pose: HatPose, la
   } else {
     // 精致细头梁
     ctx.beginPath()
-    ctx.ellipse(0, 12, 88, 66, 0, Math.PI * 1.05, Math.PI * 1.95)
+    ctx.ellipse(0, 12, 88, 44, 0, Math.PI * 1.05, Math.PI * 1.95)
     ctx.strokeStyle = '#252636'
     ctx.lineWidth = 10
     ctx.stroke()

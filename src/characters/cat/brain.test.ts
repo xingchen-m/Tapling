@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { rhythmDuration, tailBeat } from './actions/rhythm'
-import { MascotBrain } from './brain'
+import { MascotBrain, tapMascot } from './brain'
+import { capIndex } from '../../engine/input/keys'
+import { resolveIntent } from './actions/intent'
 import { MascotVfx } from './effects'
 import { interactionDefaults } from './options'
 import { playPose } from './anatomy/paws'
@@ -65,6 +67,39 @@ describe('MascotBrain', () => {
     expect(b.update(0.2).play).toMatchObject({ leftHeld: true, rightHeld: false })
     expect(b.update(9).play.leftHeld).toBe(false)
   })
+  it('连续修饰键状态会续期，丢失最终释放时键帽和动作同时超时', () => {
+    const brain = new MascotBrain()
+    brain.configure({ ...interactionDefaults, desk: 'computer' })
+    brain.onInput({ type: 'mod', active: true })
+    brain.update(6)
+    brain.onInput({ type: 'mod', active: true })
+    const held = brain.update(3)
+    expect(held.mod).toBe(true)
+    expect(held.computer!.lit).toHaveLength(1)
+    expect(brain.update(5.1)).toMatchObject({ mod: false, computer: { contact: -1, lit: [] } })
+    brain.preview('drink')
+    expect(brain.update(0.6).pastime?.kind).toBe('drink')
+  })
+
+  it('本地光标离开后保留视线回正，同时允许首个系统鼠标事件接管', () => {
+    const brain = new MascotBrain()
+    brain.configure({ ...interactionDefaults, desk: 'computer', peekaboo: false })
+    const move = { type: 'mouseMove', nx: -1, ny: 0, positioned: true } as const
+    brain.setPointer(0.8, 0.4, true)
+    expect(brain.onInput(move)).toBe(false)
+    const watching = brain.update(0.8).activity
+    brain.setPointer(0, 0, false)
+    const fading = brain.update(0.05).activity
+    expect(watching?.kind).toBe('watch')
+    expect(fading?.kind).toBe('watch')
+    if (watching?.kind === 'watch' && fading?.kind === 'watch') {
+      expect(fading.strength).toBeLessThan(watching.strength)
+      expect(fading.strength).toBeGreaterThan(0)
+    }
+    expect(brain.onInput(move)).toBe(true)
+    expect(brain.update(0).computer!.x).toBeLessThan(0)
+  })
+
   it('关闭自主动作不会触发打盹，也不影响真实输入和手动预览', () => {
     const b = new MascotBrain({ autonomous: true })
     b.configure({ ...interactionDefaults, autonomous: false })
@@ -229,6 +264,200 @@ describe('MascotBrain', () => {
 })
 
 describe('桌面连击', () => {
+  it('两侧分别记住落点，松开同一侧最后按下的键即退回仍按住的位置', () => {
+    const brain = new MascotBrain()
+    const a = capIndex('KeyA')!, d = capIndex('KeyD')!, l = capIndex('KeyL')!
+    brain.onInput({ type: 'keyDown', zone: 'leftMid', capX: a })
+    brain.onInput({ type: 'keyDown', zone: 'rightMid', capX: l })
+    const first = brain.update(0.1)
+    expect(first.leftKey).toBeLessThan(7)
+    expect(first.rightKey).toBeGreaterThanOrEqual(7)
+    brain.onInput({ type: 'keyDown', zone: 'leftMid', capX: d })
+    const chord = brain.update(0.1)
+    expect(chord.leftKey).not.toBe(first.leftKey)
+    expect(chord.rightKey).toBe(first.rightKey)
+    brain.onInput({ type: 'keyDown', zone: 'leftMid', capX: a, repeat: true })
+    expect(brain.update(0.05).leftKey).toBe(chord.leftKey)
+    brain.onInput({ type: 'keyUp', zone: 'leftMid', capX: d })
+    expect(brain.update(0)).toMatchObject({
+      leftKey: first.leftKey, rightKey: first.rightKey, play: { leftHeld: true, rightHeld: true },
+    })
+    brain.onInput({ type: 'keyUp', zone: 'leftMid', capX: a })
+    expect(brain.update(0.1).play).toMatchObject({ leftHeld: false, rightHeld: true })
+    expect(brain.update(9).play.rightHeld).toBe(false)
+  })
+
+  it('匿名分区同区计数，双爪键释放后回到各自原键，鼠标不挤走另一边', () => {
+    const brain = new MascotBrain()
+    for (const zone of ['leftTop', 'leftTop', 'rightBot', 'space'] as const)
+      brain.onInput({ type: 'keyDown', zone })
+    expect(brain.update(0.1)).toMatchObject({ leftKey: 6, rightKey: 7 })
+    brain.onInput({ type: 'keyUp', zone: 'space' })
+    brain.onInput({ type: 'keyUp', zone: 'leftTop' })
+    expect(brain.update(0.1)).toMatchObject({
+      leftKey: 1, rightKey: 12, play: { leftHeld: true, rightHeld: true },
+    })
+    brain.onInput({ type: 'mouseDown', button: 'left' })
+    expect(brain.update(0)).toMatchObject({ leftKey: 3, rightKey: 12 })
+    brain.onInput({ type: 'mouseUp', button: 'left' })
+    expect(brain.update(0)).toMatchObject({ leftKey: 1, rightKey: 12 })
+    brain.onInput({ type: 'keyUp' })
+    expect(brain.update(0).play).toMatchObject({ leftHeld: false, rightHeld: false })
+  })
+
+  it('鼠标与按键按先后顺序接管同一只手，单独释放键盘时还保留按住的鼠标', () => {
+    const brain = new MascotBrain()
+    brain.onInput({ type: 'keyDown', zone: 'leftTop' })
+    brain.onInput({ type: 'mouseDown', button: 'left' })
+    brain.onInput({ type: 'keyDown', zone: 'rightTop' })
+    brain.onInput({ type: 'keyUp', zone: 'rightTop' })
+    expect(brain.update(0).leftKey).toBe(3)
+    brain.onInput({ type: 'keyDown', zone: 'leftBot' })
+    expect(brain.update(0).leftKey).toBe(5)
+    brain.onInput({ type: 'keyUp' })
+    expect(brain.update(0)).toMatchObject({ leftKey: 3, play: { leftHeld: true, rightHeld: false } })
+    brain.onInput({ type: 'mouseUp', button: 'left' })
+    expect(brain.update(0).play.leftHeld).toBe(false)
+  })
+
+  it('匿名同区、实体键独立释放，挂起恢复后无需先绘制就能点播', () => {
+    let now = 0
+    const brain = new MascotBrain({ autonomous: true, now: () => now })
+    brain.configure({ ...interactionDefaults, desk: 'computer' })
+    const zone = 'leftMid'
+    const capX = capIndex('KeyF')!
+    brain.onInput({ type: 'keyDown', zone })
+    brain.onInput({ type: 'keyDown', zone })
+    brain.onInput({ type: 'keyDown', zone, capX })
+    brain.onInput({ type: 'keyUp', zone })
+    brain.onInput({ type: 'keyUp', zone, capX })
+    now = 0.4
+    expect(brain.update(0).computer?.lit).toMatchObject([{ exact: false }])
+    expect(brain.onInput({ type: 'keyUp', zone, capX })).toBe(false)
+    now = 10
+    brain.preview('drink')
+    expect(brain.onInput({ type: 'keyUp', zone })).toBe(false)
+    now += 0.5
+    const frame = brain.update(0)
+    expect(frame.computer?.lit).toHaveLength(0)
+    expect(resolveIntent(frame)).toEqual({ left: 'grip', right: 'grip', mouth: 'prop' })
+  })
+
+  it('点击已经按住的电脑桌键帽或鼠标不会误发抬起事件', () => {
+    const brain = new MascotBrain()
+    brain.configure({ ...interactionDefaults, desk: 'computer' })
+    const key = capIndex('KeyA')!
+    brain.onInput({ type: 'keyDown', zone: 'leftMid', capX: key })
+    brain.onInput({ type: 'mouseDown', button: 'right' })
+    brain.tapPlay(0, key)
+    brain.tapPlay(0, 'right')
+    const frame = brain.update(0.6)
+    expect(frame.play).toMatchObject({ leftHeld: true, rightHeld: true })
+    expect(frame.computer?.lit).toHaveLength(1)
+    expect(frame.mouse.buttons.right).toBe(true)
+  })
+
+  it.each([-0.01, 0.01])('点击设备中心附近 %s 落在该侧，普通爪子仍能击掌', nx => {
+    const brain = new MascotBrain()
+    tapMascot(brain, { zone: 'play', strike: true, nx, ny: 0 })
+    const frame = brain.update(0.01)
+    expect(frame.reaction).toBeUndefined()
+    expect(frame.pianoKey).toBe(nx < 0 ? 6 : 7)
+    const pose = playPose(frame, false)
+    expect(pose.left.press).toBe(nx < 0 ? 1 : 0)
+    expect(pose.right.press).toBe(nx > 0 ? 1 : 0)
+    tapMascot(brain, { zone: 'play', part: 'paw', nx, ny: 0 })
+    const five = brain.update(0.61)
+    expect(five.reaction).toBe('highFive')
+    expect(five.cat.left > five.cat.right).toBe(nx < 0)
+  })
+
+  it('按住一侧的和弦可用空闲手拍另一只鼓，同侧点击和普通击掌不干扰回退', () => {
+    const brain = new MascotBrain()
+    brain.configure({ ...interactionDefaults, desk: 'bongo' })
+    brain.onInput({ type: 'keyDown', zone: 'leftTop' })
+    brain.onInput({ type: 'keyDown', zone: 'leftBot' })
+    const chord = brain.update(0.5)
+    tapMascot(brain, { zone: 'play', strike: true, nx: -0.9, ny: 0 })
+    tapMascot(brain, { zone: 'play', part: 'paw', nx: 0.6, ny: 0 })
+    expect(brain.update(0)).toMatchObject({ strikeId: chord.strikeId, leftKey: 5, reaction: undefined })
+    tapMascot(brain, { zone: 'play', strike: true, nx: 0.6, ny: 0 })
+    const both = brain.update(0.01)
+    expect(both).toMatchObject({ strikeId: chord.strikeId + 1, leftKey: 5, rightKey: 11 })
+    expect(playPose(both, false)).toMatchObject({ left: { press: 1 }, right: { press: 1 } })
+    brain.onInput({ type: 'keyUp', zone: 'leftBot' })
+    expect(brain.update(0.5)).toMatchObject({ leftKey: 1, play: { leftHeld: true, rightHeld: false } })
+  })
+
+  it('按住鼠标右键仍可点左侧琴键，中键与空格占用双手时不接受另一拍', () => {
+    const brain = new MascotBrain()
+    brain.configure({ ...interactionDefaults, desk: 'piano' })
+    brain.onInput({ type: 'mouseDown', button: 'right' })
+    brain.tapPlay(-0.8, undefined, true)
+    expect(brain.update(0.01)).toMatchObject({ strikeId: 2, leftKey: 1, rightKey: 10 })
+    brain.onInput({ type: 'mouseDown', button: 'middle' })
+    brain.tapPlay(-0.8, undefined, true)
+    expect(brain.update(0.01)).toMatchObject({ strikeId: 3, leftKey: 6, rightKey: 7 })
+    brain.onInput({ type: 'mouseUp', button: 'middle' })
+    expect(brain.update(0).rightKey).toBe(10)
+    brain.onInput({ type: 'keyDown', zone: 'space' })
+    brain.tapPlay(0.9, undefined, true)
+    expect(brain.update(0.01)).toMatchObject({ strikeId: 4, leftKey: 6, rightKey: 7 })
+  })
+
+  it('同侧连续点击照常计次且能完成抬爪，换侧立即换手', () => {
+    const brain = new MascotBrain()
+    for (let i = 0; i < 6; i++) {
+      brain.setMotionEnabled(true, true)
+      brain.update(0.035)
+      brain.setMotionEnabled(true, false)
+      brain.tapPlay(-0.5)
+      brain.update(0.065)
+    }
+    const first = brain.snapshot()
+    expect(first.strikeId).toBe(6)
+    expect(first.cat.left).toBeGreaterThan(0.8)
+    brain.tapPlay(0.5)
+    const other = brain.update(0.6)
+    expect(other.cat.right).toBeGreaterThan(0.8)
+    expect(other.cat.left).toBeLessThan(0.3)
+    brain.onInput({ type: 'keyDown', zone: 'space' })
+    brain.onInput({ type: 'keyUp', zone: 'space' })
+    expect(brain.update(0.5).reaction).toBeUndefined()
+  })
+
+  it('连续蹭脸换侧时接续上一帧，松键后不会继续旧的身体动作', () => {
+    const brain = new MascotBrain()
+    for (let i = 0; i < 3; i++) brain.pet(0.9, 'cheek', -1)
+    const before = brain.update(0.7).touch!
+    expect(before.cuddle).toBeGreaterThan(0.5)
+    brain.pet(0.9, 'cheek', 1)
+    expect(brain.update(0).touch).toEqual(before)
+    expect(brain.update(0.2).touch!.lean).toBeGreaterThan(0)
+    brain.onInput({ type: 'keyDown', zone: 'leftBot' })
+    brain.onInput({ type: 'keyUp', zone: 'leftBot' })
+    const free = brain.update(0.4)
+    expect(free.play.active).toBe(false)
+    expect(free.touch).toMatchObject({ lean: 0, lift: 0, cuddle: 0 })
+    expect(free.cat).toMatchObject({ left: 0, right: 0 })
+  })
+
+  it('拥抱被打字打断后只留下脸部互动，不覆盖键盘或鼠标', () => {
+    const brain = new MascotBrain()
+    brain.configure({ ...interactionDefaults, desk: 'computer' })
+    for (let i = 0; i < 3; i++) brain.pet(0.8, 'cheek')
+    expect(brain.update(0.2).touch!.cuddle).toBeGreaterThan(0)
+    brain.onInput({ type: 'keyDown', zone: 'leftMid' })
+    const typing = brain.update(0.01)
+    expect(typing).toMatchObject({ expression: 'happy', touch: { cuddle: 0 }, cat: { left: 0, right: 0 } })
+    expect(typing.computer?.lit).toHaveLength(1)
+    expect(resolveIntent(typing)).toMatchObject({ left: 'surface', right: 'surface' })
+    brain.onInput({ type: 'mouseMove', nx: -0.5, ny: 0.2, positioned: true })
+    const moving = brain.update(0.01)
+    expect(moving.computer!.x).toBeLessThan(0)
+    expect(moving.computer!.contact).toBe(typing.computer!.contact)
+  })
+
   it('不同分区命中不同琴键，长按不产生额外拍击，上一帧保持不变', () => {
     const brain = new MascotBrain()
     const seq = new Set<number>()

@@ -1,4 +1,5 @@
 import type { Controls } from '../storage/controls'
+import type { StationMode } from './stations'
 import type { VfxTheme } from './look'
 export type Pastime = 'draw' | 'read' | 'drink' | 'play' | 'snack' | 'game'
 export type PreviewMove = Pastime | 'manner' | 'peekaboo' | 'highFive' | 'rhythm'
@@ -44,7 +45,7 @@ export type MascotInputEvent =
   | { type: 'keyDown'; zone: KeyZone; capX?: number; repeat?: boolean; combo?: boolean; copier?: boolean }
   | { type: 'keyUp'; zone?: KeyZone; capX?: number }
   | { type: 'mod'; active: boolean }
-  | { type: 'mouseMove'; nx: number; ny: number }
+  | { type: 'mouseMove'; nx: number; ny: number; positioned?: boolean }
   | { type: 'mouseDown'; button: MouseButton; nx?: number; ny?: number }
   | { type: 'mouseUp'; button: MouseButton }
   | { type: 'wheel'; dy: number }
@@ -71,6 +72,7 @@ export interface MascotAppearance extends MascotOutfit {
 export type ActivityLevel = 'quiet' | 'natural' | 'active'
 
 export interface MascotLoadout extends MascotAppearance, InteractionOptions {
+  stationMode?: StationMode
   activityLevel?: ActivityLevel
   vfxTheme?: VfxTheme
   controls?: Controls

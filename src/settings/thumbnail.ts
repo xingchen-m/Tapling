@@ -1,14 +1,13 @@
-import { actor, currentCharacter } from '../characters/registry'
+import { actor, currentCharacter, characters, prepareCharacter } from '../characters/registry'
 import { thumbnailLimit } from '../engine/performance'
 import { getPerformanceProfile } from '../storage/preferences'
+import { action, element, icon } from './ui'
 import type { Look } from '../shared/look'
 
-export type Framing = 'full' | 'hat' | 'face' | 'scarf' | 'cape' | 'desk'
+import type { Framing } from '../characters/contract'
+import type { StationMode } from '../shared/stations'
+export type { Framing } from '../characters/contract'
 
-let owner = currentCharacter
-let still = new actor.Brain().update(0)
-let restingStill = { ...still, gesture: { look: 0, lift: 0, blink: 0 } }
-let effects = new actor.Effects()
 const cache = new Map<string, HTMLCanvasElement>()
 let limit = thumbnailLimit(getPerformanceProfile(), navigator.hardwareConcurrency)
 
@@ -44,123 +43,84 @@ function cachedCanvas(key: string) {
   return source
 }
 
-const framingOffset: Record<Framing, { tx: number; ty: number; scale: number }> = {
-  full: { tx: 0, ty: 0, scale: 0.88 },
-  hat: { tx: 0, ty: 14, scale: 0.85 },
-  face: { tx: 0, ty: -2, scale: 1.14 },
-  scarf: { tx: 0, ty: -14, scale: 1.06 },
-  cape: { tx: 0, ty: -6, scale: 0.84 },
-  desk: { tx: 0, ty: -28, scale: 0.92 },
+function canvas() {
+  const target = document.createElement('canvas')
+  target.width = 300
+  target.height = 226
+  return target
 }
 
-// 脸饰、颈饰和披风缩略图使用平趴净姿；脸饰与颈饰临时切换为原木桌避免高邦戈鼓遮挡，不影响左侧实时舞台。
-function normalizeForFraming(look: Look, framing: Framing) {
-  const cleanDesk = framing === 'face' || framing === 'scarf'
-  const effectiveLook: Look = cleanDesk ? { ...look, desk: 'wood' } : look
-  const snap = framing === 'face' || framing === 'scarf' || framing === 'cape' ? restingStill : still
-  return { effectiveLook, snap }
-}
-
-function lookKey(look: Look, framing: Framing) {
-  return `${framing}|${look.skin}|${look.hat}|${look.face}|${look.scarf}|${look.cape}|${look.desk}`
-}
-
-function renderToCanvas(look: Look, framing: Framing) {
-  const canvas = document.createElement('canvas')
-  canvas.width = 300
-  canvas.height = 226
-  const ctx = canvas.getContext('2d')!
-  const { tx, ty, scale } = framingOffset[framing]
-  const { snap } = normalizeForFraming(look, framing)
-  ctx.scale(2, 2)
-  ctx.translate(75, 56.5)
-  ctx.scale(scale, scale)
-  ctx.translate(-75 + tx, -56.5 + ty)
-  actor.render(ctx, 150, 113, snap, effects, {
-    dark: false,
-    time: 0,
-    blink: 1,
-    reducedMotion: true,
-    outfit: { ...look, effects: 'off', ink: 'classic' },
-  })
-  return canvas
-}
-
-function getOrRender(effectiveLook: Look, framing: Framing) {
-  const key = lookKey(effectiveLook, framing)
-  let source = cachedCanvas(key)
-  if (!source) {
-    source = renderToCanvas(effectiveLook, framing)
-    cache.set(key, source)
-    trimCache()
-  }
-  return source
-}
-
-type PendingJob = {
-  target: HTMLCanvasElement
-  effectiveLook: Look
-  framing: Framing
-}
-
-const pendingQueue: PendingJob[] = []
-let rafScheduled = false
+const pendingQueue: Array<{ target: HTMLCanvasElement; paint: () => void }> = []
 const BATCH_PER_FRAME = 4
 
 function flushQueue() {
-  rafScheduled = false
   let painted = 0
-  while (painted < BATCH_PER_FRAME && pendingQueue.length > 0) {
+  while (painted < BATCH_PER_FRAME && pendingQueue.length) {
     const job = pendingQueue.shift()!
     if (!job.target.isConnected) continue
-    const source = getOrRender(job.effectiveLook, job.framing)
-    const ctx = job.target.getContext('2d')
-    if (ctx) {
-      ctx.clearRect(0, 0, job.target.width, job.target.height)
-      ctx.drawImage(source, 0, 0)
-    }
-    job.target.classList.remove('pending')
+    job.paint()
     painted++
   }
-  if (pendingQueue.length > 0) {
-    rafScheduled = true
-    requestAnimationFrame(flushQueue)
-  }
+  if (pendingQueue.length) requestAnimationFrame(flushQueue)
 }
 
-// 缩略图按搭配和取景缓存；未缓存的屏外卡片可按 rAF 分批绘制并柔和淡入，保证切页零卡顿。
-export function thumbnail(look: Look, framing: Framing = 'full', defer = false) {
-  if (owner !== currentCharacter) {
-    owner = currentCharacter
-    pendingQueue.length = 0
-    cache.clear()
-    still = new actor.Brain().update(0)
-    restingStill = { ...still, gesture: { look: 0, lift: 0, blink: 0 } }
-    effects = new actor.Effects()
-  }
-  const { effectiveLook } = normalizeForFraming(look, framing)
-  const key = lookKey(effectiveLook, framing)
-  const clone = document.createElement('canvas')
-  clone.width = 300
-  clone.height = 226
-
-  const cached = cachedCanvas(key)
-  if (cached) {
-    clone.getContext('2d')!.drawImage(cached, 0, 0)
-    return clone
-  }
-
-  if (defer && typeof requestAnimationFrame === 'function') {
-    clone.classList.add('pending')
-    pendingQueue.push({ target: clone, effectiveLook, framing })
-    if (!rafScheduled) {
-      rafScheduled = true
-      requestAnimationFrame(flushQueue)
+// 每个任务固定角色与搭配，角色列表可同时加载多个头像，不切换当前角色。
+function render(id: string, look: Look, framing: Framing, defer: boolean, mode?: StationMode) {
+  const definition = characters[id]
+  const key = framing + '|' + JSON.stringify([id, mode, look.skin, look.hat, look.face, look.scarf, look.cape, look.desk])
+  const target = canvas()
+  function paint() {
+    let source = cachedCanvas(key)
+    if (!source) {
+      source = canvas()
+      const ctx = source.getContext('2d')!
+      ctx.scale(2, 2)
+      definition.drawThumbnail(ctx, 150, 113, look, framing, mode)
+      cache.set(key, source)
+      trimCache()
     }
-    return clone
+    target.getContext('2d')!.drawImage(source, 0, 0)
+    target.classList.remove('pending')
   }
+  function ready() {
+    if (defer && !cache.has(key) && typeof requestAnimationFrame === 'function') {
+      target.classList.add('pending')
+      if (pendingQueue.push({ target, paint }) === 1) requestAnimationFrame(flushQueue)
+    } else paint()
+  }
+  const pending = prepareCharacter(definition)
+  if (pending) {
+    target.classList.add('pending')
+    pending.then(() => {
+      if (target.isConnected) ready()
+    }, () => target.classList.remove('pending'))
+  } else ready()
+  return target
+}
 
-  const source = getOrRender(effectiveLook, framing)
-  clone.getContext('2d')!.drawImage(source, 0, 0)
-  return clone
+export function thumbnail(look: Look, framing: Framing = 'full', defer = false, mode?: StationMode) {
+  return render(currentCharacter, look, framing, defer, mode)
+}
+
+export function characterThumbnail(id: string) {
+  return render(id, characters[id].defaultLook, 'full', false)
+}
+
+export function lookCard(
+  grid: HTMLElement,
+  label: string,
+  previewLook: Look,
+  selected: boolean,
+  onClick: () => void,
+  framing: Framing = 'full',
+  defer = false,
+  isNone = false,
+) {
+  const button = action(grid, label, onClick, isNone ? 'card is-none' : 'card')
+  button.replaceChildren(thumbnail(previewLook, framing, defer))
+  button.style.setProperty('--backdrop', actor.skins[previewLook.skin].backdrop)
+  element(button, 'span', 'caption', label)
+  button.setAttribute('aria-pressed', String(selected))
+  if (selected) element(button, 'span', 'tick').innerHTML = icon('check')
+  return button
 }

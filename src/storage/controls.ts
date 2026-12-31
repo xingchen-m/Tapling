@@ -12,7 +12,7 @@ export const controlDefaults = {
   ring: true,
   sparks: true,
   combo: true,
-  travel: 75,
+  travel: 100,
   capSize: 100,
   capSpeed: 100,
   capColor: 0,
@@ -25,11 +25,17 @@ export const controlDefaults = {
 export type Controls = typeof controlDefaults
 export type ControlSwitch = { [K in keyof Controls]: Controls[K] extends boolean ? K : never }[keyof Controls]
 export const controlsKey = 'app.controls'
+// 主窗口确认已启用的键帽模式，和设置窗口写入的期望模式分开。
+export const appliedModeKey = 'app.appliedKeycapMode'
+export function keycapMode(controls: Pick<Controls, 'game' | 'letters'>) {
+  return !controls.game ? 'dots' : controls.letters ? 'letters' : 'game'
+}
 
-export function readControls(): Controls {
+export function readControls(raw?: string | null): Controls {
   const value = { ...controlDefaults }
   try {
-    const data = JSON.parse(localStorage.getItem(controlsKey) ?? '{}')
+    if (raw === undefined) raw = localStorage.getItem(controlsKey)
+    const data = JSON.parse(raw ?? '{}')
     // 旧版本的日常彩蛋还包含问号与复印机，拆分时尊重原来的关闭选择。
     if (data.moments === false && typeof data.typing !== 'boolean') value.typing = false
     for (const field of Object.keys(value) as (keyof Controls)[]) {
@@ -47,4 +53,12 @@ export function readControls(): Controls {
 }
 export function changeControls(patch: Partial<Controls>) {
   localStorage.setItem(controlsKey, JSON.stringify({ ...readControls(), ...patch }))
+}
+
+// 托盘只改键帽模式。其余设备开关、特效等仍需刷新相应控件。
+export function onlyKeycapModeChanged(event: StorageEvent) {
+  const before = readControls(event.oldValue)
+  const after = readControls(event.newValue)
+  return (Object.keys(after) as (keyof Controls)[]).every(key =>
+    key === 'game' || key === 'letters' || before[key] === after[key])
 }

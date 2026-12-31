@@ -1,4 +1,5 @@
-import { mkdirSync, copyFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
+import { bundleScript, copyAssets } from './scripts/siteAssets.mjs'
 import { execFileSync } from 'node:child_process'
 import config from './src-tauri/tauri.conf.json'
 mkdirSync('src-tauri/bin', { recursive: true })
@@ -19,14 +20,14 @@ if (process.platform === 'darwin') {
 else throw Error('macOS or Windows required')
 if (process.argv.includes('--native-only')) process.exit(0)
 
-mkdirSync('dist/tapling', { recursive: true })
-copyFileSync('index.html', 'dist/tapling/index.html')
-copyFileSync('src/settings/tapling.css', 'dist/tapling/tapling.css')
-copyFileSync('src/settings/meadow.svg', 'dist/tapling/meadow.svg')
-const result = await Bun.build({
-  entrypoints: ['src/runtime/deskRuntime.ts'],
-  outdir: 'dist/tapling',
-  naming: 'tapling.js',
-  minify: true,
-})
-if (!result.success) throw new AggregateError(result.logs)
+// 先在同一文件系统完成构建，避免编译失败时清除上一版或混入过期资源。
+mkdirSync('dist', { recursive: true })
+const staging = mkdtempSync('dist/.tapling-')
+try {
+  copyAssets(staging)
+  bundleScript(staging)
+  rmSync('dist/tapling', { recursive: true, force: true })
+  renameSync(staging, 'dist/tapling')
+} finally {
+  rmSync(staging, { recursive: true, force: true })
+}

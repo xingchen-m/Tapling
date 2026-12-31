@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
-import { element, t } from './ui'
+import { element, t, toggleRow } from './ui'
 
 type Status = 'disabled' | 'enabled' | 'approval' | 'development'
 
@@ -7,16 +7,10 @@ type Status = 'disabled' | 'enabled' | 'approval' | 'development'
 export function startupSettings() {
   const group = document.createElement('div')
   group.className = 'group'
-  const row = element(group, 'label', 'row')
-  const text = element(row, 'div', '')
-  const title = t('开机自启', 'Open at login')
-  element(text, 'strong', '', title)
-  const hint = element(text, 'p', 'hint')
+  const hint = document.createElement('p')
+  hint.className = 'hint'
   hint.setAttribute('role', 'status')
-  const check = element(row, 'input', 'switch')
-  check.type = 'checkbox'
-  check.ariaLabel = title
-  check.setAttribute('role', 'switch')
+  const check = toggleRow(group, t('开机自启', 'Open at login'), false, enabled => void refresh(enabled), hint)
   const open = element(group, 'button', '', t('打开系统设置', 'Open Settings'))
   open.hidden = true
   open.onclick = () => {
@@ -63,7 +57,6 @@ export function startupSettings() {
       busy = false
     }
   }
-  check.onchange = () => void refresh(check.checked)
   window.addEventListener('focus', () => {
     if (group.isConnected) void refresh()
   })

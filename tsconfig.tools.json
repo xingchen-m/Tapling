@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": ["build.ts", "vite.config.ts", "scripts/*.ts", "scripts/siteAssets.mjs"]
+}

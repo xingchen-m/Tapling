@@ -1,11 +1,15 @@
 import { Surprises, type SurpriseFrame } from './actions/surprises'
 import { Affection, type TouchPose } from './actions/affection'
 import { WorkRhythm, type WorkCue } from './actions/working'
+import { contactKey } from './actions/contacts'
+import { PastimeTimeline, type PastimeFrame } from './actions/pastimes/timeline'
 import type { ActivityLevel, Pastime } from '../../shared/types'
 import { caps } from '../../engine/input/keys'
 import type { MascotHit } from '../../engine/geometry'
-import { Computer, type ComputerFrame } from './desktop/controller'
-import { isComputer } from './desktop/computer'
+import { Computer, type ComputerFrame, holdTimeout } from './desktop/controller'
+import { defaultCatMode } from './stations'
+import type { StationMode } from '../../shared/stations'
+import { isFullDesk } from './desktop/computer'
 import { controlDefaults, type Controls } from '../../storage/controls'
 import type { MascotDesk, MascotHat, MascotFace } from '../../shared/model'
 import { interactionDefaults, type CatOptions, type PreviewMove } from './options'
@@ -13,7 +17,7 @@ import type { MascotPersonality } from '../../shared/model'
 import { MascotBehavior } from '../../engine/behavior'
 import { rhythmDuration, sampleRhythm } from './actions/rhythm'
 import { CatReaction, stillPose, type SignatureFrame } from './actions/signature'
-import type { KeyZone, MascotExpression, MascotInputEvent, MouseButton } from '../../shared/types'
+import type { MascotExpression, MascotInputEvent, MouseButton } from '../../shared/types'
 import { CatPaws } from './anatomy/paws'
 
 export type { MascotExpression, MascotInputEvent, MouseButton } from '../../shared/types'
@@ -30,14 +34,7 @@ export interface MouseState {
   buttons: Record<MouseButton, boolean>
 }
 
-// 表演只给出意图与进度。真实爪位继续由键鼠驱动，中断时不用恢复旧输入。
-export type { Pastime }
-export interface PastimeFrame {
-  kind: Pastime
-  progress: number
-  amount: number
-  returning?: boolean
-}
+export type { Pastime, PastimeFrame }
 
 type DeskActivity =
   | { kind: 'rhythm'; frame: ReturnType<typeof sampleRhythm> }
@@ -62,6 +59,8 @@ export interface MascotSnapshot extends SignatureFrame {
   comboHeat: number
   strikeId: number
   pianoKey: number
+  leftKey: number
+  rightKey: number
   pressure: number
   discAngle: number
   sweep: number
@@ -75,18 +74,6 @@ export interface MascotSnapshot extends SignatureFrame {
 
 const clamp = (value: number, min = 0, max = 1) => Math.max(min, Math.min(max, value))
 const typingWindow = 2
-const pianoKeys: Record<KeyZone, number> = {
-  leftTop: 1,
-  leftMid: 3,
-  leftBot: 5,
-  rightTop: 8,
-  rightMid: 10,
-  rightBot: 12,
-  space: 6,
-  enter: 11,
-  backspace: 13,
-  mod: 0,
-}
 const deskTiming = {
   curious: { watch: 0.33, decision: 7, durationScale: 1 },
   laidBack: { watch: 0.7, decision: 11, durationScale: 1.45 },
@@ -116,6 +103,8 @@ function initialState(personality: MascotPersonality = 'curious'): MascotSnapsho
     comboHeat: 0,
     strikeId: 0,
     pianoKey: -1,
+    leftKey: contactKey('leftMid'),
+    rightKey: contactKey('rightMid'),
     pressure: 0,
     discAngle: 0,
     sweep: 0,
@@ -128,11 +117,6 @@ function initialState(personality: MascotPersonality = 'curious'): MascotSnapsho
   }
 }
 
-function ramp(age: number, from: number, to: number) {
-  const t = clamp((age - from) / (to - from))
-  return t * t * (3 - 2 * t)
-}
-
 interface BrainOptions {
   seed?: number
   now?: () => number
@@ -142,6 +126,7 @@ interface BrainOptions {
 export class MascotBrain {
   private preferences: CatOptions = interactionDefaults
   private computer?: Computer
+  private mode: StationMode = 'rhythm'
   private level: ActivityLevel = 'natural'
   private get pace() {
     return this.level === 'active' ? 0.68 : 1
@@ -155,25 +140,40 @@ export class MascotBrain {
     options: CatOptions & {
       activityLevel?: ActivityLevel
       desk?: MascotDesk
+      stationMode?: StationMode
       hat?: MascotHat
       face?: MascotFace
       controls?: Controls
     },
   ) {
     this.surprises.configure(options.hat, options.face)
+    const mode = options.stationMode ?? defaultCatMode(options.desk ?? 'wood')
+    const changed = this.mode !== mode
+    const full = mode === 'pointer' && isFullDesk(options.desk)
     const controls = options.controls ?? controlDefaults
     if (
       this.controls.keyboard !== controls.keyboard ||
       this.controls.mouse !== controls.mouse ||
       this.controls.game !== controls.game ||
-      isComputer(options.desk) !== !!this.computer
+      this.controls.letters !== controls.letters ||
+      changed ||
+      (this.computer && this.computer.full !== full)
     ) {
       this.releaseInput()
     }
     this.controls = controls
-    if (isComputer(options.desk)) {
-      this.computer ??= new Computer()
-      this.computer.configure(controls)
+    this.mode = mode
+    if (changed) {
+      this.pointer = undefined
+      this.state.activity = null
+      this.state.surprise = this.state.touch = this.state.reaction = this.state.gesture = undefined
+      this.state.cat = stillPose.cat
+      this.state.idleReaction = false
+      this.state.discAngle = this.state.sweep = 0
+    }
+    if (mode === 'pointer' || mode === 'typing') {
+      if (this.computer?.full !== full) this.computer = new Computer(full)
+      this.computer.configure(this.controls)
       this.computer.setEffects(this.effectsEnabled && this.motionEnabled)
     } else this.computer = undefined
     const oldLevel = this.level
@@ -182,6 +182,7 @@ export class MascotBrain {
     if (oldLevel !== this.level || old.mimic !== options.mimic) this.work = new WorkRhythm()
     this.preferences = options
     if (
+      changed ||
       oldLevel !== this.level ||
       old.autonomous !== options.autonomous ||
       old.petting !== options.petting ||
@@ -192,24 +193,23 @@ export class MascotBrain {
     ) {
       this.interrupt()
       this.reaction.reset()
-      this.returning = undefined
+      this.clearPastime()
       this.affection.reset()
     }
   }
   preview(move: PreviewMove) {
-    if (this.disposed || !this.canPerform()) return
+    if (this.disposed) return
+    this.syncTime()
+    if (!this.canPerform()) return
     this.wake()
     this.pointer = undefined
-    this.returning = undefined
+    this.clearPastime()
     this.reaction.reset()
     this.affection.reset()
     if (move === 'rhythm') this.routine = { kind: 'rhythm', start: this.time }
     else if (move === 'manner' || move === 'peekaboo' || move === 'highFive')
       this.reaction.trigger(move, this.time)
-    else {
-      this.returning = undefined
-      this.pastime = { kind: move, start: this.time, duration: 5, manual: true }
-    }
+    else this.props.preview(move, this.time)
   }
   private state: MascotSnapshot
   private time: number
@@ -221,6 +221,7 @@ export class MascotBrain {
   private pokes: number[] = []
   private play = new CatPaws()
   private mouseUntil = 0
+  private modifierAt = -Infinity
   private wideUntil = 0
   private dizzyUntil = 0
   private happyUntil = 0
@@ -228,6 +229,7 @@ export class MascotBrain {
   private behavior: MascotBehavior
   private reaction = new CatReaction()
   private motionEnabled = true
+  private pressing = false
   private effectsEnabled = true
   private spin = 0
   setEffectsEnabled(enabled: boolean) {
@@ -244,9 +246,7 @@ export class MascotBrain {
   }
   private nextDecision: number
   private nextPastime = 15
-  private previous?: Pastime
-  private pastime?: { kind: Pastime; start: number; duration: number; manual?: boolean }
-  private returning?: { frame: PastimeFrame; start: number }
+  private props = new PastimeTimeline()
   private writing = false
   private routine?: { kind: 'rhythm'; start: number }
   private pointer?: { x: number; y: number; since: number; until: number }
@@ -265,13 +265,18 @@ export class MascotBrain {
     return this.seed / 0x100000000
   }
 
+  private clearPastime() {
+    this.props.clear()
+    this.state.pastime = undefined
+  }
+
   private interrupt(writing = false) {
+    if (!writing) this.work.interrupt()
     this.surprises.stop()
-    if (this.pastime && this.state.pastime) {
-      this.returning = { frame: this.state.pastime, start: this.time }
+    if (this.props.interrupt(this.time)) {
+      this.state.pastime = this.props.sample(this.time, this.state.idleSeconds)
       if (writing && this.preferences.mimic) this.wideUntil = this.time + 0.38
     }
-    this.pastime = undefined
     this.nextPastime = this.state.idleSeconds + 15 * this.pace
     if (this.routine) this.behavior.interrupt(this.time)
     this.routine = undefined
@@ -280,8 +285,12 @@ export class MascotBrain {
     this.nextDecision = this.time + this.pace * (writing ? gap * 0.32 : gap)
   }
 
-  private wake(writing = false) {
+  // 挂起恢复后先让旧按压和悬停过期，再决定新事件能否接管。被拒绝的事件不唤醒。
+  private syncTime() {
     if (this.options.now) this.advanceTo(this.options.now())
+  }
+
+  private wake(writing = false) {
     if (this.state.idleSeconds >= 45 && !this.staysAwake()) this.wideUntil = this.time + 0.35
     this.state.idleSeconds = 0
     this.interrupt(writing)
@@ -290,7 +299,7 @@ export class MascotBrain {
 
   setPersonality(personality: MascotPersonality) {
     if (this.disposed || personality === this.state.personality) return
-    if (this.options.now) this.advanceTo(this.options.now())
+    this.syncTime()
     this.interrupt()
     this.behavior.setPersonality(personality)
     this.reaction.reset()
@@ -299,18 +308,29 @@ export class MascotBrain {
     this.pointer = undefined
   }
 
-  setMotionEnabled(enabled: boolean) {
-    if (this.disposed || this.motionEnabled === enabled) return
-    if (this.options.now) this.advanceTo(this.options.now())
+  setMotionEnabled(enabled: boolean, pressing = false) {
+    if (this.disposed || (this.motionEnabled === enabled && this.pressing === pressing)) return
+    this.syncTime()
     this.computer?.setEffects(enabled && this.effectsEnabled)
     this.motionEnabled = enabled
-    if (!enabled) this.reaction.reset()
+    this.pressing = pressing
+    if (!enabled) {
+      this.computer?.cancelReach()
+      this.clearPastime()
+      this.reaction.reset()
+      this.affection.reset()
+    } else if (pressing) {
+      // 按下还不能断定在拖拽。先让出自主动作，保留连续击掌和抚摸的进度。
+      if (this.reaction.current !== 'highFive') this.reaction.reset()
+      this.state.idleSeconds = 0
+    }
     this.pointer = undefined
     this.interrupt()
   }
 
   setPointer(x: number, y: number, active: boolean) {
     if (this.disposed || !this.motionEnabled) return
+    this.syncTime()
     if (!active) {
       if (this.pointer) this.pointer.until = Math.min(this.pointer.until, this.time)
       return
@@ -324,11 +344,11 @@ export class MascotBrain {
 
   playRhythm(elapsed = 0) {
     if (this.disposed || !Number.isFinite(elapsed) || elapsed < 0 || elapsed >= rhythmDuration) return false
-    if (this.options.now) this.advanceTo(this.options.now())
+    this.syncTime()
     if (
       !this.canPerform() ||
       this.routine ||
-      this.pastime ||
+      this.props.busy ||
       this.state.mouse.active ||
       (this.pointer && this.pointer.until > this.time) ||
       this.play.active
@@ -353,59 +373,27 @@ export class MascotBrain {
     return this.motionEnabled && !this.state.dragging && !this.holding()
   }
 
-  private samplePastime(available: boolean): PastimeFrame | undefined {
-    if (!this.motionEnabled) {
-      this.returning = undefined
-      return
-    }
-    if (this.returning) {
-      const { frame, start } = this.returning
-      const amount = frame.amount * (1 - ramp(this.time - start, 0, 0.28)) ** 3
-      if (amount > 0) return { ...frame, amount, returning: true }
-      this.returning = undefined
-    }
+  private samplePastime(available: boolean) {
     const s = this.state
-    if (!available || this.routine || this.pointer) return
+    // 使用者点播和已开始的退场各自按时间推进。只有空闲时才安排新道具。
     if (
-      !this.pastime?.manual &&
-      (!this.preferences.autonomous ||
-        this.level === 'quiet' ||
-        !this.preferences.mimic ||
-        !this.options.autonomous)
-    )
-      return
-    // 让正在表演的性格动作自然收尾，避免道具和挥爪同时接管前肢。
-    if (!this.pastime && (s.gesture || s.cat.hide || s.cat.left || s.cat.right)) return
-    if (!this.pastime && s.idleSeconds >= this.nextPastime && s.idleSeconds < 41) {
-      const choices: Pastime[] = ['draw', 'read', 'drink', 'play', 'snack', 'game']
-      const favorite: Record<MascotPersonality, Pastime> = {
-        playful: 'play',
-        lively: 'play',
-        curious: 'draw',
-        laidBack: 'drink',
-        shy: 'read',
-        aloof: 'read',
-      }
-      choices.push(favorite[s.personality])
-      const pool = choices.filter((kind) => kind !== this.previous)
-      const kind = this.previous ? pool[Math.floor(this.random() * pool.length)] : favorite[s.personality]
-      const duration = Math.min(
-        45 - s.idleSeconds,
-        (kind === 'drink' ? 4 : 8) * deskTiming[s.personality].durationScale,
-      )
-      this.pastime = { kind, start: this.time, duration }
-      this.previous = kind
-      this.nextPastime = s.idleSeconds + duration + deskTiming[s.personality].decision * 1.6 * this.pace
+      available &&
+      !this.props.busy &&
+      !this.routine &&
+      !this.pointer &&
+      this.preferences.autonomous &&
+      this.preferences.mimic &&
+      this.options.autonomous &&
+      this.level !== 'quiet' &&
+      !s.gesture && !s.cat.hide && !s.cat.left && !s.cat.right &&
+      s.idleSeconds >= this.nextPastime && s.idleSeconds < 41
+    ) {
+      const timing = deskTiming[s.personality]
+      const duration = this.props.idle(this.time, s.idleSeconds, s.personality, timing.durationScale, this.roll)
+      this.nextPastime = s.idleSeconds + duration + timing.decision * 1.6 * this.pace
       this.nextDecision = this.time + duration + 2
     }
-    if (!this.pastime) return
-    const { kind, start, duration } = this.pastime
-    const age = this.time - start
-    if (age >= duration) {
-      this.pastime = undefined
-      return
-    }
-    return { kind, progress: age / duration, amount: ramp(age, 0, 0.45) * ramp(duration - age, 0, 0.45) }
+    return this.props.sample(this.time, s.idleSeconds)
   }
 
   private deskActivity(): DeskActivity | null {
@@ -459,10 +447,15 @@ export class MascotBrain {
     return 'normal'
   }
 
-  tapPlay(x: number, device?: MascotHit['device']) {
-    if (this.disposed) return
-    if (this.computer && device !== undefined) {
+  tapPlay(x: number, device?: MascotHit['device'], strike = false) {
+    if (this.disposed || this.state.dragging) return
+    this.syncTime()
+    if (device !== undefined) {
+      if (!this.computer || (this.mode === 'typing' && typeof device !== 'number')) return
+      // 试玩用即时按下、抬起模拟一次点击，不能同时释放用户正在按住的物理键。
+      if (this.play.keys.has(device)) return
       if (typeof device === 'number') {
+        if (!caps[device]) return
         const zone = caps[device].zone
         this.onInput({ type: 'keyDown', zone, capX: device })
         this.onInput({ type: 'keyUp', zone, capX: device })
@@ -472,28 +465,40 @@ export class MascotBrain {
       }
       return
     }
-    if (this.holding() || this.state.dragging) return
-    this.reaction.reset()
+    const key = Math.floor(clamp((x + 1) * 7, 0, 13))
+    if (this.holding()) {
+      // 明确点到鼓面、琴键等分区时，空着的另一只手可以照常拍击。
+      if (!strike || this.computer || this.state.mod) return
+      const { leftHeld, rightHeld } = this.play.keys.held(this.state.mouse)
+      if (key < 7 ? leftHeld : rightHeld) return
+    }
     this.affection.reset()
     this.pointer = undefined
     this.wake()
-    this.strike(Math.floor(clamp((x + 1) * 7, 0, 13)))
-    if (this.preferences.highFive) this.reaction.trigger('highFive', this.time, x > 0.04)
-    this.play.strike(Math.abs(x - 0.04) < 0.16 ? 'both' : x < 0.04 ? 'left' : 'right')
+    this.strike(key)
+    this.play.keys.tap(key)
+    // 鼓面、琴键和街机按钮有自己的反馈。抓住爪子或轻点普通桌面才能触发击掌。
+    if (!strike && this.preferences.highFive) this.reaction.trigger('highFive', this.time, x > 0)
+    else this.reaction.reset()
+    this.play.strike(!strike && x === 0 ? 'both' : key < 7 ? 'left' : 'right')
   }
 
   releaseInput() {
     this.play = new CatPaws()
     this.state.mod = false
+    this.modifierAt = -Infinity
     this.state.mouse.buttons = { left: false, middle: false, right: false }
     this.strokes.length = 0
+    this.state.cps = this.state.wpm = 0
+    this.state.pianoKey = -1
+    this.writing = false
     this.work = new WorkRhythm()
     this.state.work = undefined
     this.state.comboHeat = this.state.pressure = this.spin = 0
     this.state.mouse.active = false
     this.state.mouse.nx = this.state.mouse.ny = this.mouseUntil = 0
     if (this.computer) {
-      this.computer = new Computer()
+      this.computer = new Computer(this.computer.full)
       this.computer.configure(this.controls)
       this.computer.setEffects(this.motionEnabled && this.effectsEnabled)
     }
@@ -503,48 +508,67 @@ export class MascotBrain {
     if (this.disposed) return false
     const key = event.type === 'keyDown' || event.type === 'keyUp' || event.type === 'mod'
     if (key ? !this.controls.keyboard : !this.controls.mouse) return false
-    if (event.type === 'mouseMove' && (!this.controls.movement || this.pointer)) return false
+    this.syncTime()
+    // 离开本地角色后的 350ms 只用于视线回正，不能截留已移到窗口外的真实鼠标。
+    if (event.type === 'mouseMove') {
+      if (!this.controls.movement || (this.pointer && this.pointer.until > this.time)) return false
+    }
     if (event.type === 'wheel' && !this.controls.scroll) return false
+    // 失焦清键、切换设备后可能才收到旧的抬起事件。只有对应的按压还在时才唤醒。
+    if (event.type === 'keyUp' && event.zone && !this.play.keys.has(event.capX ?? event.zone)) return false
+    if (event.type === 'mouseUp' && !this.play.keys.has(event.button)) return false
+    if (event.type === 'mod' && !event.active && !this.state.mod) return false
     if (event.type !== 'mouseUp' && event.type !== 'keyUp') {
-      this.affection.reset()
+      if (key && this.affection.stroking) this.affection.releasePaws()
+      else {
+        this.affection.reset()
+        this.happyUntil = 0
+      }
       this.reaction.reset()
-      this.happyUntil = this.dizzyUntil = this.state.squash = 0
+      this.dizzyUntil = this.state.squash = 0
     }
     this.pointer = undefined
     this.wake(key)
-    this.computer?.input(event, this.time)
+    if (key || this.mode === 'pointer') this.computer?.input(event, this.time)
+    if (!this.motionEnabled || this.state.dragging) this.computer?.cancelReach()
     const s = this.state
     const { mouse } = s
     switch (event.type) {
       case 'keyDown':
-        this.play.key(event.zone, event.capX, event.repeat)
+        // 节奏桌的回车是双拍，打字桌的回车只占右爪。
+        this.play.key(event.zone, event.capX, event.repeat, this.mode === 'typing' && event.zone === 'enter')
         if (!event.repeat && event.zone !== 'mod') {
           if (this.preferences.mimic && this.level !== 'quiet') this.work.strike(this.time, event.zone)
           const gap = this.time - (this.strokes.at(-1) ?? -Infinity)
           this.strokes.push(this.time)
           s.comboHeat = clamp(s.comboHeat + (gap < 0.35 ? 0.17 : 0.04))
-          this.strike(pianoKeys[event.zone])
+          this.strike(contactKey(event.zone, event.capX))
         }
         return true
       case 'keyUp':
         this.play.release(event.zone, event.capX)
+        this.work.release(this.time, !event.zone)
         if (!event.zone) s.mod = false
         return true
       case 'mod':
+        if (!event.active) this.work.release(this.time, false)
         s.mod = event.active
+        this.modifierAt = this.time
         return true
       case 'mouseMove':
       case 'mouseDown':
         mouse.nx = clamp(event.nx ?? mouse.nx, -1)
         mouse.ny = clamp(event.ny ?? mouse.ny, -1)
         if (event.type === 'mouseDown') {
-          this.strike(event.button === 'left' ? 3 : event.button === 'right' ? 10 : 6)
-          this.play.strike(event.button === 'middle' ? 'both' : event.button)
+          const contact = this.play.keys.mouseDown(event.button)
+          this.strike(contact.key)
+          this.play.strike(contact.hand)
           mouse.buttons[event.button] = true
         }
         break
       case 'mouseUp':
         mouse.buttons[event.button] = false
+        this.play.keys.mouseUp(event.button)
         break
       case 'wheel':
         if (event.dy) this.play.strike(event.dy > 0 ? 'right' : 'left')
@@ -556,7 +580,9 @@ export class MascotBrain {
   }
 
   poke(nx: number, ny: number): void {
-    if (this.disposed || this.state.dragging || this.holding()) return
+    if (this.disposed || this.state.dragging) return
+    this.syncTime()
+    if (this.holding()) return
     this.reaction.reset()
     this.affection.reset()
     this.wake()
@@ -573,13 +599,16 @@ export class MascotBrain {
   }
 
   pet(intensity: number, part: MascotHit['part'] = 'forehead', x = 0): void {
-    if (!this.preferences.petting || this.disposed || this.holding() || this.state.dragging) return
+    if (!this.preferences.petting || this.disposed || this.state.dragging) return
+    this.syncTime()
+    if (this.holding() && part !== 'forehead' && part !== 'cheek') return
     this.wake()
 
     this.state.affection = clamp(this.state.affection + clamp(intensity) * 0.35)
     this.reaction.reset()
     this.pointer = undefined
     const count = this.affection.touch(this.time, part, x)
+    if (this.holding() || this.play.active) this.affection.releasePaws()
     if (part === 'nose') this.wideUntil = this.time + 0.45
     else if (this.state.personality !== 'aloof') this.happyUntil = this.time + (count >= 3 ? 1.1 : 0.8)
     if (this.effectsEnabled && this.motionEnabled)
@@ -588,9 +617,12 @@ export class MascotBrain {
 
   setDragging(active: boolean, vx = 0, vy = 0): void {
     if (this.disposed) return
+    this.syncTime()
     this.wake()
     this.pointer = undefined
     if (active) {
+      this.computer?.cancelReach()
+      this.clearPastime()
       this.reaction.reset()
       this.affection.reset()
     }
@@ -607,12 +639,14 @@ export class MascotBrain {
     if (this.options.autonomous && dt > 3) {
       this.pointer = undefined
       this.interrupt()
-      this.returning = undefined
+      this.clearPastime()
       this.nextPastime = this.state.idleSeconds + dt + 15 * this.pace
     }
     const s = this.state
     if (s.squash) s.squash *= Math.exp(-10 * dt)
-    if (!s.dragging && !this.holding()) s.idleSeconds += dt
+    if (!s.dragging && !this.pressing && !this.holding()) s.idleSeconds += dt
+    // 安全输入或切换应用时可能丢掉最后一次 flagsChanged。键帽和动作应同帧释放。
+    if (s.mod && time - this.modifierAt > holdTimeout) s.mod = false
     if (s.affection) s.affection *= Math.exp(-0.3 * dt)
     if (s.comboHeat) s.comboHeat *= Math.exp(-0.85 * dt)
     if (this.spin > 0.001) {
@@ -656,9 +690,10 @@ export class MascotBrain {
       s.wpm = s.cps * 12
       // 用户短按后留出落掌和回弹时间，自主行为不得抢走这几帧。
       const available = this.canPerform()
-      s.touch =
-        available && this.preferences.petting ? this.affection.sample(this.time, s.personality) : undefined
-      const idle = available && !s.touch && !this.play.active && !mouse.active
+      s.touch = this.motionEnabled && !s.dragging && this.preferences.petting
+        ? this.affection.sample(this.time, s.personality, available && !this.play.active)
+        : undefined
+      const idle = available && !this.pressing && !s.touch && !this.play.active && !mouse.active
       // 给已开始的日常表演留出收尾时间。用户输入和手动预览仍可随时接管。
       const free = idle && !performing && !this.reaction.current && s.idleSeconds < 45
       if (
@@ -670,19 +705,17 @@ export class MascotBrain {
         !this.preferences.autonomous ||
         this.routine ||
         this.pointer ||
-        this.pastime ||
-        this.returning
+        this.props.busy
       ) {
         this.surprises.stop()
         s.surprise = undefined
       } else if (this.surprises.playing || (!s.gesture && !s.cat.left && !s.cat.right && !s.cat.hide)) {
         s.surprise = this.surprises.sample(this.time, s.idleSeconds, s.personality, this.roll)
       }
-      if (s.idleSeconds >= 45 && !this.pastime?.manual) this.pastime = undefined
-      s.pastime = this.samplePastime((free || !!this.pastime?.manual) && !s.surprise)
-      s.expression = this.pastime ? 'focus' : this.expression()
+      s.pastime = this.samplePastime(free && !s.surprise)
+      s.expression = this.props.playing ? 'focus' : this.expression()
       s.activity =
-        idle && !s.surprise && !this.pastime && (!performing || this.pointer || this.routine)
+        idle && !s.surprise && !this.props.playing && (!performing || this.pointer || this.routine)
           ? this.deskActivity()
           : null
       this.reaction.update(
@@ -693,7 +726,7 @@ export class MascotBrain {
           !s.touch &&
           !s.surprise &&
           !this.routine &&
-          !this.pastime &&
+          !this.props.playing &&
           s.expression !== 'sleep' &&
           s.expression !== 'dizzy',
         idle &&
@@ -743,6 +776,7 @@ export class MascotBrain {
     const { gesture, cat, pastime, activity, mouse, comboHeat } = this.state
     return (
       this.play.active ||
+      !!this.computer?.reaching(this.time) ||
       !!this.state.surprise ||
       !!this.state.work ||
       !!this.state.touch ||
@@ -769,6 +803,8 @@ export class MascotBrain {
       ...s,
       computer: this.computer?.frame(this.time),
       play: this.play.frame(mouse),
+      leftKey: this.play.keys.leftKey,
+      rightKey: this.play.keys.rightKey,
       mouse: { ...mouse, buttons: { ...mouse.buttons } },
     }
   }
@@ -783,10 +819,11 @@ export class MascotBrain {
     this.reaction.reset()
     this.play = new CatPaws()
     this.state = initialState(this.state.personality)
+    this.pressing = false
     this.releaseInput()
     this.frameTime = this.time = this.options.now?.() ?? 0
     this.routine = this.pointer = undefined
-    this.previous = this.pastime = this.returning = undefined
+    this.props = new PastimeTimeline()
     this.nextPastime = 15 * this.pace
     this.writing = false
     this.nextDecision = this.time + 7
@@ -810,6 +847,6 @@ export class MascotBrain {
 
 export function tapMascot(brain: Pick<MascotBrain, 'pet' | 'tapPlay' | 'poke'>, hit: MascotHit): void {
   if (hit.zone === 'head') brain.pet(0.95, hit.part, hit.nx)
-  else if (hit.zone === 'play') brain.tapPlay(hit.nx, hit.device)
+  else if (hit.zone === 'play') brain.tapPlay(hit.nx, hit.device, hit.strike)
   else if (hit.zone === 'body') brain.poke(hit.nx, hit.ny)
 }

@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { loadout, save } from '../storage/preferences'
-import { skins } from '../characters/registry'
+import { actor, currentCharacter, skins } from '../characters/registry'
 import { icon, skinName, openSettings, t } from '../settings/ui'
 
 export function quickActions(refresh: () => void) {
@@ -44,6 +44,7 @@ export function quickActions(refresh: () => void) {
       ['settings', t('设置', 'Settings'), t('桌宠设置', 'Tapling settings'), openSettings],
     ] as const
     for (const [id, label, title, action] of actions) {
+      if ((id === 'effects' && !actor.effects) || (id === 'swap' && skins.length < 2)) continue
       const button = document.createElement('button')
       button.innerHTML = icon(id) + label
       button.title = title
@@ -51,6 +52,7 @@ export function quickActions(refresh: () => void) {
       if (id === 'effects') button.setAttribute('aria-pressed', String(effects !== 'off'))
       button.onclick = () => {
         close()
+        if (character !== currentCharacter) return
         action()
         refresh()
       }
@@ -66,7 +68,7 @@ export function quickActions(refresh: () => void) {
   window.addEventListener('keydown', key)
   window.addEventListener('pointerdown', outside, true)
   return {
-    show,
+    show, close,
     dispose() {
       window.removeEventListener('blur', close)
       window.removeEventListener('keydown', key)

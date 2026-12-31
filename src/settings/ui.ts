@@ -21,6 +21,7 @@ const paths = {
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14Zm5 12 4.5 4.5',
 
   skin: 'M3 11 4 4l5 3a10 10 0 0 1 6 0l5-3 1 7c3 13-21 13-18 0ZM8 12v1m8-1v1m-6 2q2 2 4 0',
+  stations: 'M3 14h18M5 14v7m14-7v7M6 4h12v7H6zM12 11v3M9 18h6',
   outfit: 'M8 3 2 6l2 6 3-1v10h10V11l3 1 2-6-6-3a4 4 0 0 1-8 0Z',
   traits: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M8 9v1m8-1v1m-8 4q4 5 8 0',
   input:
@@ -71,4 +72,33 @@ export function element<K extends keyof HTMLElementTagNameMap>(
   if (text) node.textContent = text
   parent.append(node)
   return node
+}
+
+export function action(parent: HTMLElement, label: string, handler: () => void, className = 'action') {
+  const button = element(parent, 'button', className, label)
+  button.ariaLabel = label
+  button.onclick = handler
+  return button
+}
+
+// 保持整行都是 label 的点击区域，授权、失败重试和禁用状态由调用方管理。
+export function toggleRow(
+  parent: HTMLElement,
+  label: string,
+  checked: boolean,
+  change: (on: boolean) => void,
+  description?: string | HTMLParagraphElement,
+) {
+  const row = element(parent, 'label', 'row')
+  const text = description ? element(row, 'div', '') : row
+  element(text, 'strong', '', label)
+  if (typeof description === 'string') element(text, 'p', 'hint', description)
+  else if (description) text.append(description)
+  const check = element(row, 'input', 'switch')
+  check.type = 'checkbox'
+  check.checked = checked
+  check.ariaLabel = label
+  check.setAttribute('role', 'switch')
+  check.onchange = () => change(check.checked)
+  return check
 }

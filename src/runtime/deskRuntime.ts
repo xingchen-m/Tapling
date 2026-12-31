@@ -1,9 +1,6 @@
-import { Moments } from '../characters/cat/actions/moments'
-import { ActionDirector } from '../characters/cat/actions/director'
 import { restNote, tally } from './rhythm'
-import { display } from '../storage/display'
+import { display, displayKey } from '../storage/display'
 import { mountDisplay } from './display'
-import { isComputer } from '../characters/cat/desktop/computer'
 import { idleFps, prepareHits } from '../engine/performance'
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
@@ -14,18 +11,17 @@ import {
   migratePreferences,
   loadout as readLoadout,
   watchPreferences,
+  selectCharacter,
 } from '../storage/preferences'
 import { quickActions } from './quickActions'
 import { openSettings, english } from '../settings/ui'
 import { settingsPanel } from '../settings/settingsPanel'
-import { actor } from '../characters/registry'
-import { type DeskHitTest, type MascotHit } from '../engine/geometry'
-import { PettingGesture } from '../engine/input/petting'
-import { createBlinkState, stepBlink, FrameClock } from '../engine/animation/frameLoop'
+import { actor, currentCharacter, defaultCharacter, prepareCharacter } from '../characters/registry'
+import type { CharacterSession } from '../characters/contract'
+import { FrameClock } from '../engine/animation/frameLoop'
 import type { MascotInputEvent, MascotLoadout } from '../shared/types'
 
 async function mount() {
-  migratePreferences(localStorage)
   const preview = (() => {
     try {
       return getCurrentWindow().label === 'settings'
@@ -34,52 +30,25 @@ async function mount() {
     }
   })()
   const checking = !preview && await invoke<boolean>('motion_check').catch(() => false)
+  migratePreferences(localStorage)
   document.documentElement.lang = english ? 'en' : 'zh-CN'
   const canvas = document.createElement('canvas')
   if (!preview) document.body.append(canvas)
   const ctx = canvas.getContext('2d')
   if (!ctx) return
 
-  let greeted = ''
-  const moments = new Moments(checking ? {
-    now: () => new Date(2026, 0, 1, 23, 30),
-    lastGreeting: () => greeted,
-    greet: day => { greeted = day },
-  } : undefined)
   let checkTime = 0
   const clockNow = checking ? () => checkTime : () => performance.now()
-  const brainTime = checking ? () => checkTime / 1000 : () => performance.now() / 1000
-  let testClock = 0
-  let testIdle = 0
-  const director = new ActionDirector(moments)
+  let session: CharacterSession | undefined
+  let revision = 0
   let restUntil = 0
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
-  let brain = new actor.Brain({ now: brainTime, autonomous: !preview && !checking })
-  let vfx = new actor.Effects()
   let dark = false
   let profile = getPerformanceProfile()
   let trialActive = false
-  if (preview)
-    settingsPanel(canvas, refresh, (move) => {
-        brain.preview(move)
-        wakeFrame()
-      }, syncProfile, {
-      start() {
-        trialActive = true
-        refresh()
-      },
-      input(event) {
-        if (trialActive) dispatchInput(event)
-      },
-      stop() {
-        director.reset()
-        trialActive = false
-        brain.releaseInput()
-        vfx.clear()
-        refresh()
-      },
-    })
-
+  let flip = false
+  let panelReady = false
+  let retry: HTMLButtonElement | undefined
   function syncTheme() {
     const choice = getTheme()
     dark = choice === 'system' ? theme.matches : choice === 'dark'
@@ -88,8 +57,6 @@ async function mount() {
   }
   const theme = matchMedia('(prefers-color-scheme: dark)')
   let loadout: MascotLoadout | undefined
-  let lookX = 0
-  let lookY = 0
   let interactive = false
   let width = 0
   let height = 0
@@ -97,24 +64,21 @@ async function mount() {
   let raf = 0
   let timer = 0
   let boostUntil = 0
-  let lastDraw = 0
-  const blinkState = createBlinkState()
   let disposed = false
   let hidden = false
 
   // 指针与拖拽反馈
   let dragging = false
-  let pressed: { pointer: number; x: number; y: number; hit: MascotHit } | null = null
+  let pressed: { pointer: number; x: number; y: number; tap: (() => void) | void } | null = null
   let hovered: { x: number; y: number; screenX: number; screenY: number } | null = null
-  let hitTest: DeskHitTest | undefined
-  const petting = new PettingGesture()
+  function hit(x: number, y: number) {
+    return !!session && (session.hit?.(x, y) ?? true)
+  }
 
   let reduced = motion.matches
   function syncMotion() {
     reduced = motion.matches
-    if (reduced || (!checking && document.hidden)) director.reset()
-    if (reduced) vfx.clear()
-    brain.setMotionEnabled(!reduced && (checking || !document.hidden) && !pressed)
+    session?.motion?.(!reduced && (checking || !document.hidden), !!pressed)
   }
 
   function resize() {
@@ -128,7 +92,6 @@ async function mount() {
       canvas.height = ph
     }
     ctx!.setTransform(dpr, 0, 0, dpr, 0, 0)
-    lastDraw = 0
     draw(clockNow())
   }
 
@@ -140,56 +103,20 @@ async function mount() {
 
   function frameInterval(now: number) {
     if (reduced) return now < boostUntil ? 1000 / 60 : 1000 / 8
-    // 睡眠气泡随呼吸更新，避免单个粒子让整个工位切到 60 帧。
-    const active =
-      dragging ||
-      !!pressed ||
-      brain.active ||
-      director.moving ||
-      (brain.idleSeconds < 90 && loadout?.effects !== 'off' && vfx.hasActive())
-    return 1000 / (active || now < boostUntil ? 60 : idleFps(profile, brain.idleSeconds))
+    const active = dragging || pressed || session?.active
+    return 1000 / (active || now < boostUntil ? 60 : idleFps(profile, session?.idleSeconds ?? 0))
   }
 
-  function draw(now: number, snap = brain.update(0, moments.moving)) {
-    // 首帧使用本机保存的搭配。
-    if (disposed || hidden || (!checking && document.hidden) || !ctx || !loadout || !width || !height) return
-    const maxStep = snap.idleSeconds >= 90 ? 0.2 : 0.06
-    const dt = lastDraw ? Math.min(maxStep, Math.max(0, now - lastDraw) / 1000) : 1 / 60
-    lastDraw = now
-    const blink = stepBlink(blinkState, dt)
-
-    const emitted = brain.drainVfx()
-    const effectsEnabled = !reduced && loadout.effects !== 'off'
-    if (effectsEnabled && emitted.length) vfx.ingest(emitted, loadout.effects)
-    if (vfx.hasActive()) vfx.update(dt)
-    vfx.react(snap, loadout, reduced)
-    const controls = loadout.controls
-    const scene = testIdle ? { ...snap, idleSeconds: testIdle,
-      expression: testIdle > 115 ? 'sleep' as const : snap.expression } : snap
-    director.resolve(scene, now, loadout, dragging || !!pressed, reduced, preview || (checking && !testClock), testClock)
-    hitTest = actor.render(ctx, width, height, scene, vfx, {
-      dark,
-      transition: director.transition,
-      head: director.head,
-      moment: director.moment,
-      effort: director.effort,
+  function draw(now: number) {
+    if (disposed || hidden || (!checking && document.hidden) || !ctx || !session || !loadout || !width || !height) return
+    session.draw({
+      ctx, width, height, now, dark, reduced, dragging, pressed: !!pressed, hovered: !!hovered,
       prepareHits: !pressed && !!hovered && prepareHits(profile, performance.now() - now),
-      outfit: loadout,
-      follow: loadout.follow,
-      reducedMotion: reduced,
-      time: blinkState.time,
-      blink,
-      dragActive: dragging,
-      dragVx: snap.dragVx,
-      dragVy: snap.dragVy,
-      lookX: hovered ? lookX : undefined,
-      lookY: hovered ? lookY : undefined,
     })
-    if (controls?.burst) director.paint(ctx, width, height, now + testClock, controls.combo)
     if (!preview && loadout.controls?.hourly && now < restUntil)
       restNote(ctx, width, height, english ? 'Stretch & hydrate' : '伸个懒腰，喝口水吧')
     // 光标静止时，呼吸、歪头或键鼠动作仍可能移走身体。
-    if (!pressed && hovered && interactive && hitTest(hovered.x, hovered.y).zone === 'none') onPointerLeave()
+    if (!pressed && hovered && interactive && !hit(hovered.x, hovered.y)) onPointerLeave()
   }
 
   function stopFrame() {
@@ -207,18 +134,18 @@ async function mount() {
     if (timer) clearTimeout(timer)
     queueFrame()
   }
+  function releaseInput() {
+    session?.releaseInput?.()
+    wakeFrame()
+  }
   function dispatchInput(event: MascotInputEvent) {
     if (hidden || (!checking && document.hidden) || disposed) return
     if (event.type === 'mouseMove' && (interactive || pressed)) return
     // 媒体查询可能已变化但 change 事件尚未到达，不能为这一次按键生成浮字。
     if (motion.matches !== reduced) syncMotion()
-    const sleeping = brain.idleSeconds >= 90
-    if (!brain.onInput(event)) return
-    if (loadout && !reduced && loadout.effects !== 'off')
-      director.input(event, clockNow(), loadout, testClock)
+    if (!session?.input?.(event)) return
     if (event.type === 'keyDown' && event.zone !== 'mod' && !event.repeat &&
       !preview && !checking && loadout?.controls?.countKeys) tally()
-    if (sleeping) vfx.clear()
     wakeFrame()
   }
   function tick(now: number) {
@@ -229,7 +156,7 @@ async function mount() {
     if (!pressed && hovered && (hovered.screenX !== window.screenX || hovered.screenY !== window.screenY)) {
       onPointerLeave()
     }
-    // 事件到达时 brain 已推进到发生时间；高刷屏跳过不需要绘制的中间帧。
+    // 高刷屏跳过不需要绘制的中间帧。
     const interval = frameInterval(now)
     if (clock.due(now, interval)) draw(now)
     const delay = interval >= 40 ? clock.wait(performance.now()) : 0
@@ -237,28 +164,18 @@ async function mount() {
     else queueFrame()
   }
 
-  function applyLoadout(next: MascotLoadout) {
-    if (loadout && loadout.character !== next.character) {
-      brain.dispose()
-      director.reset()
-      vfx.clear()
-      brain = new actor.Brain({ now: brainTime, autonomous: !preview })
-      vfx = new actor.Effects()
-      hitTest = undefined
-      pressed = null
-      dragging = false
-      hovered = null
-      petting.reset()
-      syncMotion()
-    }
-    if (loadout?.effects !== next.effects || loadout?.vfxTheme !== next.vfxTheme) vfx.clear()
-    loadout = next
-    brain.setEffectsEnabled(next.effects !== 'off')
-    brain.configure(next)
-    brain.setPersonality(next.personality)
+  function resetPointer() {
+    const pointer = pressed?.pointer
+    pressed = null
+    dragging = false
+    hovered = null
+    interactive = false
+    canvas.style.cursor = 'default'
+    if (pointer !== undefined && canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer)
   }
 
   function onPointerMove(e: PointerEvent) {
+    if (!session) return
     if (pressed) {
       if (e.pointerId !== pressed.pointer) return
       // 跨窗口松手时可能丢失 pointerup，下一次移动不能继续拖着工位。
@@ -269,7 +186,7 @@ async function mount() {
       if (!preview && !dragging) {
         if (Math.hypot(e.screenX - pressed.x, e.screenY - pressed.y) <= 4) return
         dragging = true
-        brain.setDragging(true, (e.screenX - pressed.x) / 24, (e.screenY - pressed.y) / 24)
+        session?.drag?.(true, (e.screenX - pressed.x) / 24, (e.screenY - pressed.y) / 24)
         canvas.style.cursor = 'grabbing'
         draw(clockNow())
         const start = pressed
@@ -287,80 +204,67 @@ async function mount() {
     const x = e.offsetX
     const y = e.offsetY
     hovered = { x, y, screenX: window.screenX, screenY: window.screenY }
-    const hit = hitTest?.(e.offsetX, e.offsetY)
-    updateInteractive(!!hit && hit.zone !== 'none')
-    lookX = Math.tanh((x - width / 2) / (width * 0.25))
-    lookY = Math.tanh((y - height / 2) / (height * 0.25))
-    brain.setPointer(lookX, lookY, true)
-    if (hit?.zone !== 'head') petting.reset()
-    else if (petting.move(e.clientX, e.timeStamp)) brain.pet(0.85, 'forehead', hit.nx)
+    updateInteractive(hit(x, y))
+    session?.hover?.(e)
   }
 
   function onPointerDown(e: PointerEvent) {
-    if (e.button !== 0 || pressed) return
-    const hit = hitTest?.(e.offsetX, e.offsetY)
-    if (!hit || hit.zone === 'none') return
-    moments.reset()
-    pressed = { pointer: e.pointerId, x: e.screenX, y: e.screenY, hit }
+    if (e.button !== 0 || pressed || !hit(e.offsetX, e.offsetY)) return
+    const tap = session?.press?.(e.offsetX, e.offsetY)
+    pressed = { pointer: e.pointerId, x: e.screenX, y: e.screenY, tap }
     syncMotion()
     wakeFrame()
     hovered = null
-    petting.reset()
     canvas.setPointerCapture(e.pointerId)
   }
 
   function release(e?: PointerEvent) {
     if (!pressed || (e && e.pointerId !== pressed.pointer)) return
-    const { pointer, hit, x, y } = pressed
+    const { pointer, tap, x, y } = pressed
     pressed = null
     syncMotion()
     if (canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer)
     const tapped = !dragging && e?.type === 'pointerup' && Math.hypot(e.screenX - x, e.screenY - y) <= 4
     if (dragging) {
       dragging = false
-      brain.setDragging(false)
-
+      session?.drag?.(false)
       draw(clockNow())
     }
     // 先按松手位置更新命中，再处理点击，避免补发的指针移动抹掉刚落键的停笔计时。
     if (e?.type === 'pointerup') onPointerMove(e)
     else onPointerLeave()
     if (tapped) {
-      actor.tap(brain, hit)
+      tap?.()
       wakeFrame()
     }
     canvas.style.cursor = interactive ? (preview ? 'pointer' : 'grab') : 'default'
   }
 
   function onDoubleClick(e: MouseEvent) {
-    if (!preview && hitTest && hitTest(e.offsetX, e.offsetY).zone !== 'none') openSettings()
+    if (!preview && hit(e.offsetX, e.offsetY)) openSettings()
   }
 
   function onPointerLeave() {
     hovered = null
-    brain.setPointer(0, 0, false)
-    petting.reset()
+    session?.hover?.(null)
     if (!pressed) updateInteractive(false)
   }
 
   function onWindowBlur() {
     // 失焦会中断拖拽，但浮窗在后台时仍可响应停在身上的下一次按压。
     release()
-    petting.reset()
+    onPointerLeave()
   }
 
   function onVisibilityChange() {
     syncMotion()
     if (document.hidden) {
       stopFrame()
-      brain.releaseInput()
+      releaseInput()
       onWindowBlur()
-      onPointerLeave()
-      vfx.clear()
     } else {
       // 原生窗口 show() 返回时 WebKit 可能仍处于隐藏状态。等到页面可见再恢复监听。
       if (!hidden) stopInput?.pause(false)
-      brain.drainVfx()
       resize()
       queueFrame()
     }
@@ -379,7 +283,6 @@ async function mount() {
     clearInterval(hourTimer)
     onWindowBlur()
     stopFrame()
-    onPointerLeave()
     bubble?.dispose()
     stopWatching()
     stopInput?.dispose()
@@ -398,8 +301,7 @@ async function mount() {
     canvas.removeEventListener('pointerdown', onPointerDown)
     canvas.removeEventListener('dblclick', onDoubleClick)
     canvas.removeEventListener('contextmenu', onContextMenu)
-    brain.dispose()
-    vfx.clear()
+    session?.dispose()
     canvas.width = 0
     canvas.height = 0
     canvas.remove()
@@ -409,56 +311,131 @@ async function mount() {
   function syncProfile() {
     profile = getPerformanceProfile()
   }
+  function applyLoadout(next: MascotLoadout) {
+    if (!session) {
+      session = actor.createSession({ now: clockNow, preview, checking })
+      syncMotion()
+    } else if (loadout?.stationMode !== next.stationMode || loadout?.desk !== next.desk) {
+      release()
+      onPointerLeave()
+    }
+    loadout = next
+    session.configure(next)
+  }
+
   function refresh() {
+    if (disposed) return
     syncProfile()
     syncTheme()
+    const id = currentCharacter
+    const request = ++revision
+    if (loadout && loadout.character !== id) {
+      resetPointer()
+      bubble?.close()
+      session?.dispose()
+      session = loadout = undefined
+      restUntil = 0
+      // 清空绘图状态和旧画面，加载期间不向上一角色投递任何输入。
+      canvas.width = canvas.width
+      resize()
+    }
+    const pending = prepareCharacter(actor)
+    if (pending) {
+      const current = () => !disposed && request === revision && currentCharacter === id
+      return pending.then(() => {
+        // 加载期间可能更换了搭配，重新读取当前角色配置。
+        if (current()) refresh()
+      }, error => {
+        if (!current()) return
+        if (checking) throw error
+        console.error('角色资源加载失败', id, error)
+        if (id === defaultCharacter) {
+          if (preview && !retry) {
+            retry = document.createElement('button')
+            retry.className = 'btn-pill retry-actor'
+            retry.textContent = english ? 'Could not load character. Retry' : '角色加载失败，点此重试'
+            retry.onclick = () => {
+              retry?.remove()
+              retry = undefined
+              // 舞台与缩略图共用加载结果，也一起重试。
+              window.dispatchEvent(new StorageEvent('storage', { key: 'app.character' }))
+            }
+            canvas.after(retry)
+          }
+          return showPanel()
+        }
+        if (localStorage.getItem('app.character') !== id) return
+        selectCharacter(defaultCharacter)
+        // 本窗口不会收到自身的 storage 通知，同步刷新舞台和设置卡片。
+        window.dispatchEvent(new StorageEvent('storage', { key: 'app.character', newValue: defaultCharacter }))
+      })
+    }
+    retry?.remove()
+    retry = undefined
     const next = readLoadout()
+    // 试玩只覆盖本次预览的副本，退出后重新读取真实的设备开关。
+    if (preview && trialActive && next.controls) {
+      next.controls.keyboard = true
+      next.controls.mouse = true
+    }
     if (checking) {
-      next.desk = 'computer'
+      next.desk = actor.computer?.defaultDesk ?? actor.defaultLook.desk
+      next.stationMode = actor.stations?.defaultMode(next.desk)
       next.effects = 'full'
       next.autonomous = true
       next.activityLevel = 'natural'
       if (next.controls) Object.assign(next.controls, { keyboard: true, burst: true, moments: true, typing: true })
     }
-    if (trialActive && !isComputer(next.desk)) next.desk = 'computer'
-    // 电脑桌镜像只交换左右爪与设备，保留键帽文字和键位顺序。
-    const flip = display().flip
-    const computer = isComputer(next.desk)
-    canvas.style.transform = flip && !computer ? 'scaleX(-1)' : ''
-    if (flip && computer && next.controls) next.controls.right = !next.controls.right
-    if (
-      next.activityLevel !== loadout?.activityLevel ||
-      next.autonomous !== loadout?.autonomous ||
-      next.controls?.typing !== loadout?.controls?.typing ||
-      next.controls?.moments !== loadout?.controls?.moments ||
-      next.controls?.burst !== loadout?.controls?.burst ||
-      next.controls?.keyboard !== loadout?.controls?.keyboard ||
-      next.effects === 'off'
-    ) director.reset()
+    flip = display().flip
+    const handled = actor.applyMirror?.(next, flip)
+    canvas.style.transform = flip && !handled ? 'scaleX(-1)' : ''
     applyLoadout(next)
     draw(clockNow())
+    showPanel()
   }
   // --motion-check 使用初始隐藏的窗口。不要挂接显示、权限、全局输入或聚焦逻辑。
   if (checking) {
     try {
-      refresh()
+      await refresh()
       resize()
       const { motionCheck } = await import('./motionCheck')
-      await motionCheck(canvas, dispatchInput, idle => {
-        testClock += 300000
-        testIdle = idle
-        director.reset()
-      }, ms => {
+      await motionCheck(canvas, dispatchInput, idle => session?.advanceCheck?.(idle), ms => {
         checkTime = ms
         draw(ms)
+      }, () => {
+        const look = actor.checkLook
+        if (look) applyLoadout({ ...loadout!, ...look, stationMode: actor.stations?.defaultMode(look.desk) })
       })
     } finally {
+      session?.dispose()
       await invoke('quit')
     }
     return
   }
+  if (preview)
+    settingsPanel(canvas, refresh, (move) => {
+      session?.preview?.(move)
+      wakeFrame()
+    }, syncProfile, {
+      start() {
+        trialActive = true
+        refresh()
+      },
+      input(event) {
+        if (trialActive) dispatchInput(event)
+      },
+      stop() {
+        trialActive = false
+        releaseInput()
+        refresh()
+      },
+    })
   const bubble = preview ? undefined : quickActions(refresh)
-  const stopInput = preview ? undefined : monitor(dispatchInput)
+  const stopInput = preview ? undefined : monitor(dispatchInput, () => {
+    releaseInput()
+    // 在确认新模式前擦掉上一帧的键帽，不等下一次低帧率动画。
+    draw(clockNow())
+  })
   const stopDisplay = preview
     ? undefined
     : mountDisplay(
@@ -467,11 +444,9 @@ async function mount() {
           hidden = paused
           stopInput?.pause(paused || document.hidden)
           if (paused) {
-            director.reset()
             restUntil = 0
             stopFrame()
-            brain.releaseInput()
-            vfx.clear()
+            releaseInput()
           } else queueFrame()
         },
         refresh,
@@ -486,7 +461,10 @@ async function mount() {
       wakeFrame()
     }
   }, 15000)
-  const stopWatching = watchPreferences(refresh, syncProfile)
+  const stopWatching = watchPreferences(event => {
+    // 窗口大小由 resize 驱动，其余显示选项中只有镜像会改变绘制和命中。
+    if (event.key !== displayKey || display().flip !== flip) refresh()
+  }, syncProfile)
   refresh()
   window.addEventListener('resize', resize)
   canvas.addEventListener('pointermove', onPointerMove)
@@ -504,7 +482,12 @@ async function mount() {
   canvas.addEventListener('contextmenu', onContextMenu)
 
   resize()
-  if (preview) {
+  queueFrame()
+  if (session) showPanel()
+
+  function showPanel() {
+    if (!preview || panelReady || disposed || !width) return
+    panelReady = true
     // 新设置窗由 Rust 隐藏创建，首屏就绪后才显示。热更新只重绘，不能把后台窗口提到前台。
     // 主动再次打开已存在的窗口由原生 settings 命令负责。
     const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
@@ -513,7 +496,6 @@ async function mount() {
       void invoke('focus_window').catch(() => sessionStorage.removeItem('tapling.panelShown'))
     }
   }
-  queueFrame()
 }
 
 mount()

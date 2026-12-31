@@ -1,7 +1,8 @@
+import { actor } from '../characters/registry'
 import { caps, capIndex } from '../engine/input/keys'
-import { changeControls, readControls, type ControlSwitch } from '../storage/controls'
+import { appliedModeKey, controlsKey, keycapMode, changeControls, readControls, type ControlSwitch } from '../storage/controls'
 import type { MascotInputEvent, MouseButton } from '../shared/types'
-import { element, t } from './ui'
+import { element, t, toggleRow } from './ui'
 
 export interface Trial {
   start(): void
@@ -9,22 +10,6 @@ export interface Trial {
   stop(): void
 }
 
-export function toggleRow(
-  parent: HTMLElement,
-  label: string,
-  checked: boolean,
-  change: (on: boolean) => void,
-) {
-  const row = element(parent, 'label', 'row')
-  element(row, 'strong', '', label)
-  const check = element(row, 'input', 'switch')
-  check.type = 'checkbox'
-  check.checked = checked
-  check.ariaLabel = label
-  check.setAttribute('role', 'switch')
-  check.onchange = () => change(check.checked)
-  return check
-}
 function switches(parent: HTMLElement, options: [ControlSwitch, string][], refresh: () => void) {
   const group = element(parent, 'div', 'group')
   const controls = readControls()
@@ -75,35 +60,59 @@ export function feedbackSettings(parent: HTMLElement, refresh: () => void) {
   }
 }
 
-export function devices(parent: HTMLElement, refresh: () => void, trial: Trial, equip: () => void) {
+export function trialTools(parent: HTMLElement, trial: Trial, equip?: () => void, samples?: readonly string[]) {
   const actions = element(parent, 'div', 'trial-tools')
-  const test = element(actions, 'button', 'btn-pill accent', t('试试键鼠反馈', 'Try mouse & keys'))
-  const use = element(actions, 'button', 'btn-pill', t('换上电脑桌', 'Equip computer desk'))
-  use.onclick = equip
+  const label = samples ? t('键鼠试玩', 'Try it') : t('试试键鼠反馈', 'Try mouse & keys')
+  let timer = 0
+  if (samples) {
+    const keys = element(actions, 'div', 'sample-keys')
+    for (const code of samples) {
+      const capX = capIndex(code)!
+      const { zone, label } = caps[capX]
+      const name = code === 'Escape' ? 'Esc' : code === 'Space' ? t('空格', 'Space') : label
+      const key = element(keys, 'button', 'sample-key', name)
+      key.ariaLabel = t('试按 ', 'Tap ') + name
+      key.onclick = () => {
+        if (!timer) trial.start()
+        window.clearTimeout(timer)
+        trial.input({ type: 'keyDown', capX, zone })
+        trial.input({ type: 'keyUp', capX, zone })
+        timer = window.setTimeout(end, 850)
+      }
+    }
+  }
+  const test = element(actions, 'button', 'btn-pill accent', label)
+  if (equip) {
+    const use = element(actions, 'button', 'btn-pill', t('换上电脑桌', 'Equip computer desk'))
+    use.onclick = () => {
+      equip()
+      use.remove()
+    }
+  }
   const area = element(
     parent,
     'div',
     'trial-area',
-    t(
-      '移动、点击或滚动鼠标，试按 A、D 或空格。仅此区域显示键名，按 Esc 结束。',
-      'Move, click, scroll or press A, D or Space. Key names stay here. Esc to finish.',
-    ),
+    t('在这里按键、移动或点击鼠标，按 Esc 结束试玩。', 'Type, move or click here. Press Esc to finish.'),
   )
   area.tabIndex = 0
   area.hidden = true
   let mask = 0
   const end = () => {
     mask = 0
-    if (area.hidden) return
+    if (area.hidden && !timer) return
+    window.clearTimeout(timer)
+    timer = 0
     area.hidden = true
     trial.stop()
-    test.textContent = t('试试键鼠反馈', 'Try mouse & keys')
+    test.textContent = label
   }
   test.onmousedown = (e) => {
     if (!area.hidden) e.preventDefault()
   }
   test.onclick = () => {
     if (!area.hidden) return end()
+    if (timer) end()
     area.hidden = false
     area.focus()
     trial.start()
@@ -143,38 +152,45 @@ export function devices(parent: HTMLElement, refresh: () => void, trial: Trial, 
     }
     mask = e.buttons
   }
-  area.onpointerdown = (e) => {
-    area.setPointerCapture(e.pointerId)
-    syncButtons(e)
-  }
-  area.onpointerup = syncButtons
-  area.onpointercancel = end
-  area.onpointermove = (e) => {
+  function move(e: PointerEvent) {
     syncButtons(e)
     const box = area.getBoundingClientRect()
     trial.input({
       type: 'mouseMove',
+      positioned: true,
       nx: ((e.clientX - box.x) * 2) / box.width - 1,
       ny: ((e.clientY - box.y) * 2) / box.height - 1,
     })
   }
+  area.onpointerdown = (e) => {
+    area.setPointerCapture(e.pointerId)
+    move(e)
+  }
+  area.onpointerup = syncButtons
+  area.onpointercancel = end
+  area.onpointermove = move
+  area.oncontextmenu = (e) => e.preventDefault()
   area.onwheel = (e) => {
     e.preventDefault()
     trial.input({ type: 'wheel', dy: -e.deltaY })
   }
+  return () => {
+    end()
+    window.removeEventListener('blur', blur)
+  }
+}
+
+export function devices(parent: HTMLElement, refresh: () => void, trial: Trial, equip?: () => void) {
+  const cleanup = trialTools(parent, trial, equip)
   const config = element(parent, 'section', '')
-  const controls = readControls()
   element(config, 'h2', '', t('键盘', 'Keyboard'))
-  switches(
-    config,
-    [
-      ['keyboard', t('键盘响应', 'Keyboard response')],
-      ['depress', t('键帽按压', 'Depress keys')],
-      ['typing', t('退格问号和复制彩蛋', 'Backspace and copy reactions')],
-      ['burst', t('速打火苗和停手擦汗', 'Typing flame and cooldown wipe')],
-    ],
-    refresh,
+  const keyboard: [ControlSwitch, string][] = [['keyboard', t('键盘响应', 'Keyboard response')]]
+  if (actor.computer) keyboard.push(
+    ['depress', t('键帽按压', 'Depress keys')],
+    ['typing', t('退格问号和复制彩蛋', 'Backspace and copy reactions')],
+    ['burst', t('速打火苗和停手擦汗', 'Typing flame and cooldown wipe')],
   )
+  switches(config, keyboard, refresh)
   const title = t('键帽显示模式', 'Keycap mode')
   element(config, 'h2', '', title)
   const tabs = element(config, 'div', 'segmented')
@@ -185,14 +201,25 @@ export function devices(parent: HTMLElement, refresh: () => void, trial: Trial, 
   const windows = navigator.userAgent.includes('Windows')
   const modes = [
     ['dots', t('隐私模式', 'Privacy'), t('仅显示圆点，隐藏具体按键。', 'Show dots instead of key names.')],
-    ['game', t('游戏模式', 'Gaming'), t('显示 WASD、方向键和空格，其余按键显示为圆点。', 'Show WASD, arrows and Space. Other keys appear as dots.')],
-    ['letters', t('打字模式', 'Typing'), t('显示字母、数字、方向键和空格。输入密码或共享屏幕前，请切回隐私模式。', 'Show letters, digits, arrows and Space. Switch to Privacy before entering passwords or sharing your screen.')],
+    ['game', t('游戏模式', 'Gaming'), t('显示 WASD、方向键、空格和 Esc，其余按键显示为圆点。', 'Show WASD, arrows, Space and Esc. Other keys appear as dots.')],
+    ['letters', t('打字模式', 'Typing'), t('显示字母、数字、方向键、空格和 Esc。输入密码或共享屏幕前，请切回隐私模式。', 'Show letters, digits, arrows, Space and Esc. Switch to Privacy before entering passwords or sharing your screen.')],
   ] as const
-  function selectMode(active: string) {
+  function selectMode() {
+    const mode = keycapMode(readControls())
+    const active = !windows && mode === 'letters' ? 'game' : mode
+    const applied = localStorage.getItem(appliedModeKey)
+    const pending = !!applied && applied !== 'off' && applied !== mode
+    tabs.setAttribute('aria-busy', String(pending))
     for (const button of tabs.querySelectorAll('button'))
-      button.setAttribute('aria-pressed', String(button.value === active))
-    hint.textContent = modes.find(([id]) => id === active)?.[2] ?? ''
+      button.setAttribute('aria-pressed', String(!pending && button.value === active))
+    hint.textContent = pending
+      ? t('正在切换，请等待确认后再输入敏感信息。', 'Switching. Wait for confirmation before typing sensitive information.')
+      : modes.find(([id]) => id === active)?.[2] ?? ''
   }
+  function syncMode(event: StorageEvent) {
+    if (event.key === appliedModeKey || event.key === controlsKey) selectMode()
+  }
+  window.addEventListener('storage', syncMode)
   for (const [id, label] of modes) {
     if (!windows && id === 'letters') continue
     const button = element(tabs, 'button', '', label)
@@ -200,29 +227,26 @@ export function devices(parent: HTMLElement, refresh: () => void, trial: Trial, 
     button.value = id
     button.onclick = () => {
       changeControls({ game: id !== 'dots', letters: id === 'letters' })
-      selectMode(id)
+      selectMode()
       refresh()
     }
   }
-  selectMode(windows && controls.letters ? 'letters' : controls.game ? 'game' : 'dots')
+  selectMode()
   element(config, 'h2', '', t('鼠标', 'Mouse'))
-  const mouse = switches(
-    config,
-    [
-      ['mouse', t('鼠标响应', 'Mouse response')],
-      ['movement', t('移动跟随', 'Follow movement')],
-      ['scroll', t('滚轮反馈', 'Scroll response')],
-      ['right', t('鼠标放在右侧', 'Mouse on the right')],
-    ],
-    refresh,
-  )
-  slider(mouse, t('移动幅度', 'Travel'), 0, 100, controls.travel, (value) => {
+  const mouseControls: [ControlSwitch, string][] = [
+    ['mouse', t('鼠标响应', 'Mouse response')],
+    ['movement', t('移动跟随', 'Follow movement')],
+    ['scroll', t('滚轮反馈', 'Scroll response')],
+  ]
+  if (actor.computer) mouseControls.push(['right', t('鼠标放在右侧', 'Mouse on the right')])
+  const mouse = switches(config, mouseControls, refresh)
+  if (actor.computer) slider(mouse, t('移动幅度', 'Travel'), 0, 100, readControls().travel, (value) => {
     changeControls({ travel: value })
     refresh()
   })
   return () => {
-    end()
-    window.removeEventListener('blur', blur)
+    window.removeEventListener('storage', syncMode)
+    cleanup()
   }
 }
 

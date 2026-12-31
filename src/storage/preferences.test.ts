@@ -34,6 +34,8 @@ import {
   slots,
 } from '../characters/cat/presets'
 import { skins, registerCharacter, characters } from '../characters/registry'
+import { duck } from '../../examples/duck'
+import { readStation, restoreStation, chooseStation, equipComputer } from './stations'
 import { randomLook, LookHistory } from './wardrobe'
 
 function memory(values: Record<string, string> = {}) {
@@ -212,18 +214,7 @@ it('角色切换隔离衣橱、开关与穿搭，主题共享，跨窗口只响�
   const update = vi.fn()
   const stop = watchPreferences(update)
   const sync = (key: string) => window.dispatchEvent(Object.assign(new Event('storage'), { key }))
-  registerCharacter('duck', {
-    ...characters.cat,
-    name: '鸭子',
-    english: 'Duck',
-    skins: { yellow: { name: '小黄鸭', english: 'Yellow', backdrop: '#ffc' } },
-    slots: ['desk'],
-    wardrobe: { desk: wardrobe.desk },
-    defaultLook: { ...defaultLook, skin: 'yellow' },
-    options: { follow: true },
-    presets: [],
-    migrate: undefined,
-  })
+  registerCharacter('duck', duck)
   try {
     setTheme('dark')
     wear(presets[9].look)
@@ -236,8 +227,12 @@ it('角色切换隔离衣橱、开关与穿搭，主题共享，跨窗口只响�
     expect(loadout()).toMatchObject({ character: 'duck', skin: 'yellow', follow: true, petting: false })
     expect(getTheme()).toBe('dark')
     expect(getFavorites()).toEqual([])
-    save('desk', 'piano')
-    expect(JSON.parse(storage.getItem('duck.look')!).desk).toBe('piano')
+    expect(loadout().stationMode).toBeUndefined()
+    expect(chooseStation('pointer')).toBe(false)
+    expect(equipComputer(update)).toBeUndefined()
+    save('skin', 'snow')
+    expect(JSON.parse(storage.getItem('duck.look')!).skin).toBe('snow')
+    expect(wardrobe.desk).toEqual([])
     sync('cat.look')
     expect(update).toHaveBeenCalledTimes(3)
     storage.setItem('app.character', 'cat')
@@ -301,4 +296,56 @@ it('分离日常和键盘彩蛋，陪伴节奏按角色保存，不修改性格�
   expect(store.getItem('input')).toBe('1')
   restoreDefaults()
   expect(loadout().activityLevel).toBe('natural')
+})
+
+it('旧版桌面选用原玩法，损坏或不兼容的工位记录不会覆盖有效的穿搭', () => {
+  const store = memory({ 'cat.look': '{"skin":"peach","desk":"rose"}' })
+  expect(readStation()).toMatchObject({ mode: 'pointer', look: { skin: 'peach', desk: 'rose' } })
+  store.setItem('cat.look', '{"desk":"rgb","stationMode":"pointer","lastDesks":{"pointer":"piano","typing":"expired"}}')
+  expect(readStation()).toMatchObject({ mode: 'rhythm', last: { rhythm: 'rgb' } })
+  expect(chooseStation('typing', 'piano')).toBe(false)
+  expect(chooseStation('pointer')).toBe(true)
+  expect(loadout()).toMatchObject({ desk: 'rose', stationMode: 'pointer' })
+  expect(store.getItem('input')).toBeNull()
+})
+
+it('工位分开记忆，换肤、收桌和重载保留上次玩法，分享码只含穿搭', () => {
+  const store = memory()
+  chooseStation('pointer', 'office')
+  chooseStation('typing', 'rose')
+  chooseStation('rhythm', 'bongo')
+  chooseStation('typing')
+  expect(loadout()).toMatchObject({ desk: 'rose', stationMode: 'typing' })
+  chooseStation('companion')
+  save('skin', 'peach')
+  migratePreferences(store)
+  const { mode, look, resume } = readStation()
+  expect(mode).toBe('companion')
+  expect(look).toMatchObject({ desk: 'rose', skin: 'peach' })
+  expect(resume).toBe('typing')
+  chooseStation(resume!, look.desk)
+  const item = saveCustomPreset('专属工位', look)
+  expect(exportPreset(item)).not.toMatch(/stationMode|resumeMode|lastDesks/)
+  const changed = vi.fn()
+  equipComputer(changed)!()
+  expect(changed).toHaveBeenCalledOnce()
+  expect(loadout()).toMatchObject({ stationMode: 'pointer', desk: 'office', skin: 'peach' })
+  expect(equipComputer(changed)).toBeUndefined()
+  restoreDefaults()
+  expect(readStation().last).toEqual({ [loadout().stationMode!]: defaultLook.desk })
+})
+
+it('同一张桌面切换玩法也能撤销，重复刷新不入栈', () => {
+  memory()
+  const history = new LookHistory()
+  chooseStation('pointer', 'rose')
+  const look = readStation().look
+  history.observe(look, 'pointer')
+  chooseStation('typing', 'rose')
+  history.observe(look, 'typing')
+  history.observe(look, 'typing')
+  expect(history.canUndo).toBe(true)
+  restoreStation(history.undo()!, history.mode)
+  expect(loadout()).toMatchObject({ stationMode: 'pointer', desk: 'rose' })
+  expect(history.canUndo).toBe(false)
 })

@@ -1,124 +1,112 @@
 import { capIndex } from './keys'
-import { readControls, controlsKey } from '../../storage/controls'
+import { appliedModeKey, keycapMode, readControls, controlsKey, type Controls } from '../../storage/controls'
 import { Channel, invoke } from '@tauri-apps/api/core'
 import type { MascotInputEvent } from '../../shared/types'
 
-type Command = 'pause' | 'enable' | 'resume' | 'disable' | 'revoke'
-type Result = 'enabled' | 'disabled' | 'denied' | 'failed'
+type Command = 'enable' | 'resume' | 'disable' | 'revoke'
 type Message = (MascotInputEvent & { gameKey?: string }) | { permission: 'granted' | 'denied' | 'stopped' }
 
-// 只在桌宠窗口启动辅助进程。设置窗口可以随时关闭，只有明确开启才允许弹出系统授权。
-export function monitor(input: (event: MascotInputEvent) => void) {
-  let generation = 0
-  let paused = false
-  let options = readControls()
-  let queue = Promise.resolve()
-  function release() {
-    input({ type: 'keyUp' })
-    input({ type: 'mod', active: false })
-    for (const button of ['left', 'right', 'middle'] as const) input({ type: 'mouseUp', button })
+function devices(options: Controls) {
+  const { keyboard, mouse } = options
+  return {
+    keyboard, mouse,
+    scroll: mouse && options.scroll,
+    movement: mouse && options.movement,
+    game: keyboard && options.game,
+    letters: keyboard && options.game && options.letters,
   }
-  function listen(command: Command) {
-    if (paused && (command === 'enable' || command === 'resume')) {
-      localStorage.setItem('inputStatus', 'paused')
-      return
-    }
-    const version = ++generation
-    const suspended = (command === 'enable' || command === 'resume') && !options.keyboard && !options.mouse
-    const enabled = !suspended && (command === 'enable' || command === 'resume')
+}
+
+// 只有桌宠窗口管理进程。inputStatus 用于窗口间通知，不能用正在停止的状态推断用户意图。
+export function monitor(input: (event: MascotInputEvent) => void, releaseInput: () => void) {
+  let generation = 0
+  let connected = false
+  let wanted = false
+  let paused = false
+  let requestAccess = false
+  let options = devices(readControls())
+  let queue = Promise.resolve()
+
+  function disconnect() {
+    generation++
+    if (!connected) return
+    connected = false
+    releaseInput()
+  }
+
+  function sync(revoked = false) {
+    disconnect()
+    const version = generation
+    const config = options
+    const enabled = wanted && !paused && (config.keyboard || config.mouse)
+    localStorage.setItem(appliedModeKey, 'pending')
     localStorage.setItem('inputStatus', enabled ? 'pending' : 'stopping')
-    if (!enabled && !suspended && command !== 'pause') localStorage.setItem('input', '0')
-    function finish(status: Result) {
+    if (!wanted) localStorage.setItem('input', '0')
+
+    function finish(status: 'enabled' | 'disabled' | 'denied' | 'failed' | 'inactive' | 'paused') {
       if (version !== generation) return
-      if (status !== 'enabled') {
-        generation++
-        release()
-      }
-      localStorage.setItem('input', status === 'enabled' ? '1' : '0')
+      if (status === 'enabled') connected = true
+      else disconnect()
+      wanted = connected || status === 'inactive' || status === 'paused'
+      localStorage.setItem('input', wanted ? '1' : '0')
+      localStorage.setItem(appliedModeKey, connected && config.keyboard ? keycapMode(config) : 'off')
       localStorage.setItem('inputStatus', status)
     }
-    let connected = false
-    const events = new Channel<Message>()
-    events.onmessage = (event) => {
-      if (version !== generation || !enabled) return
+
+    function receive(event: Message) {
+      if (version !== generation) return
       if ('permission' in event) {
-        switch (event.permission) {
-          case 'granted':
-            connected = true
-            return finish('enabled')
-          case 'denied':
-            return finish('denied')
-          default:
-            return finish('failed')
-        }
+        if (event.permission === 'granted') return finish('enabled')
+        return finish(event.permission === 'denied' ? 'denied' : 'failed')
       }
       if (!connected) return
       if (event.type === 'keyDown' || event.type === 'keyUp') {
-        // 试玩的键位索引不能从全局通道透传。按显示模式校验键名。
+        // storage 通知可能晚于 IPC。具体键名还需满足此刻的偏好，绝不信任通道传入的键位索引。
         const gameKey = event.gameKey
         delete event.gameKey
         delete event.capX
-        if (
-          options.keyboard &&
-          options.game &&
-          gameKey &&
-          (/^(Key[WASD]|Arrow(Left|Right|Up|Down)|Space)$/.test(gameKey) ||
-            (options.letters && /^(Key[A-Z]|Digit[0-9])$/.test(gameKey)))
-        )
-          event.capX = capIndex(gameKey)
+        if (config.game && gameKey) {
+          const latest = readControls()
+          if (latest.keyboard && latest.game &&
+            (/^(Key[WASD]|Arrow(Left|Right|Up|Down)|Space|Escape)$/.test(gameKey) ||
+              (config.letters && latest.letters && /^(Key[A-Z]|Digit[0-9])$/.test(gameKey))))
+            event.capX = capIndex(gameKey)
+        }
       }
       input(event)
     }
-    // 原生调用只等待进程启动，不等待用户授权。串行执行避免旧的启动覆盖新的关闭。
+
+    // 失效请求不分配回调。串行调用让最后一次配置在旧进程停止后生效。
     queue = queue.then(async () => {
       if (version !== generation) return
       try {
-        await invoke('monitor', {
-          enabled,
-          request: command === 'enable',
-          events,
-          keyboard: options.keyboard,
-          mouse: options.mouse,
-          scroll: options.mouse && options.scroll,
-          letters: options.letters && options.game && options.keyboard,
-          game: options.game && options.keyboard,
-          movement: options.mouse && options.movement,
-        })
-        if (suspended) {
-          if (version === generation) {
-            localStorage.setItem('input', '1')
-            localStorage.setItem('inputStatus', 'inactive')
-          }
-          return
+        const events = enabled ? new Channel<Message>() : null
+        if (events) events.onmessage = receive
+        const request = enabled && requestAccess
+        requestAccess = false
+        await invoke('monitor', { ...config, enabled, request, events })
+        if (!enabled) {
+          if (wanted) finish(paused ? 'paused' : 'inactive')
+          else finish(revoked ? 'denied' : 'disabled')
         }
-        if (command === 'pause') {
-          if (version === generation) localStorage.setItem('inputStatus', 'paused')
-          return
-        }
-        if (!enabled) finish(command === 'revoke' ? 'denied' : 'disabled')
       } catch {
         finish('failed')
       }
     })
   }
 
+  function listen(command: Command) {
+    wanted = command === 'enable' || command === 'resume'
+    requestAccess = command === 'enable'
+    sync(command === 'revoke')
+  }
+
   function onChange(event: StorageEvent) {
     if (event.key === controlsKey || event.key === null) {
-      const previous = options
-      options = readControls()
-      if (
-        options.keyboard !== previous.keyboard ||
-        options.mouse !== previous.mouse ||
-        (options.mouse && options.scroll) !== (previous.mouse && previous.scroll) ||
-        options.letters !== previous.letters ||
-        (options.game && options.keyboard) !== (previous.game && previous.keyboard) ||
-        (options.mouse && options.movement) !== (previous.mouse && previous.movement)
-      ) {
-        if (['enabled', 'inactive', 'pending'].includes(localStorage.getItem('inputStatus') ?? '')) {
-          release()
-          listen('resume')
-        }
-      }
+      const next = devices(readControls())
+      const changed = (Object.keys(next) as (keyof typeof next)[]).some(key => next[key] !== options[key])
+      options = next
+      if (changed && wanted && !paused) sync()
     }
     if (event.key !== 'inputStatus') return
     const command = event.newValue
@@ -130,19 +118,19 @@ export function monitor(input: (event: MascotInputEvent) => void) {
   if (previous === 'disable' || previous === 'stopping' || previous === 'pending' || previous === 'revoke')
     listen('disable')
   else if (localStorage.getItem('input') === '1') listen('resume')
-  else localStorage.setItem('inputStatus', 'disabled')
+  else {
+    localStorage.setItem(appliedModeKey, 'off')
+    localStorage.setItem('inputStatus', 'disabled')
+  }
   return {
     dispose() {
-      generation++
+      disconnect()
       window.removeEventListener('storage', onChange)
     },
     pause(value: boolean) {
       if (value === paused) return
       paused = value
-      if (value && ['enabled', 'pending'].includes(localStorage.getItem('inputStatus') ?? '')) listen('pause')
-      else if (!value && localStorage.getItem('input') === '1') listen('resume')
-      else if (!value && localStorage.getItem('inputStatus') === 'paused')
-        localStorage.setItem('inputStatus', 'disabled')
+      if (wanted) sync()
     },
   }
 }

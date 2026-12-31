@@ -2,6 +2,9 @@ import type { KeyZone } from '../../../shared/types'
 
 export type WorkCue = { tilt: number; lift: number; glance: number; blink: number }
 
+// 与落掌及回弹窗口一致。长按松开不能当作刚刚打完一串字。
+export const strokeWindowMs = 360
+
 function pulse(age: number, start: number, span: number) {
   if (age <= start || age >= start + span) return 0
   return Math.sin(((age - start) * Math.PI) / span)
@@ -16,6 +19,15 @@ export class WorkRhythm {
   private began = 0
   private rested = -Infinity
 
+  interrupt() {
+    this.last = this.editing = -Infinity
+    this.run = this.corrections = 0
+  }
+
+  release(now: number, all: boolean) {
+    if (all || (now - this.last) * 1000 >= strokeWindowMs) this.interrupt()
+  }
+
   strike(now: number, zone: KeyZone) {
     if (now - this.last > 1.5) {
       this.run = 0
@@ -24,8 +36,7 @@ export class WorkRhythm {
     this.run++
     this.corrections =
       zone === 'backspace' && now - this.last < 0.6 ? this.corrections + 1 : zone === 'backspace' ? 1 : 0
-    if (!this.corrections) this.editing = -Infinity
-    if (this.corrections >= 3) this.editing = now
+    this.editing = this.corrections >= 3 ? now : -Infinity
     this.last = now
   }
 

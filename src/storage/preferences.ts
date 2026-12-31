@@ -1,8 +1,9 @@
 import { controlsKey, readControls } from './controls'
 import { profiles, type PerformanceProfile } from '../engine/performance'
-import { characterKey, normalizeLook } from './look'
+import { characterKey } from './look'
+import { readStation, restoreStation } from './stations'
 export { characterKey } from './look'
-import { lookOf, matches, type Look, type Slot } from '../shared/look'
+import { matches, type Look, type Slot } from '../shared/look'
 import type { InteractionOptions, MascotLoadout } from '../shared/types'
 import { effectColors } from '../engine/effects/colors'
 import { actor, activateCharacter, characters, currentCharacter, wardrobe } from '../characters/registry'
@@ -42,11 +43,7 @@ export function selectCharacter(id: string) {
 }
 
 export function readLook(storage: Storage): Look {
-  try {
-    return normalizeLook(JSON.parse(storage.getItem(characterKey('look')) ?? '{}'))
-  } catch {
-    return { ...actor.defaultLook }
-  }
+  return readStation(storage).look
 }
 
 export function loadout(): MascotLoadout {
@@ -63,10 +60,11 @@ export function loadout(): MascotLoadout {
     const stored = localStorage.getItem(characterKey(field))
     options[field] = stored === null ? !!actor.options[field] : stored === 'true'
   }
-  const look = readLook(localStorage)
+  const { look, mode: stationMode } = readStation()
   const kit = actor.presets.find((item) => matches(item.look, look))
   return {
     character: currentCharacter,
+    stationMode,
     controls: readControls(),
     ...look,
     ...options,
@@ -79,24 +77,27 @@ export function loadout(): MascotLoadout {
 }
 
 export function wear(look: Look) {
-  localStorage.setItem(characterKey('look'), JSON.stringify(normalizeLook(lookOf(look))))
+  restoreStation(look)
 }
 export function clearSlot(slot: Slot) {
-  if (actor.slots.includes(slot)) wear({ ...readLook(localStorage), [slot]: actor.defaultLook[slot] })
+  if (actor.slots.includes(slot)) save(slot, actor.defaultLook[slot])
 }
 export function clearOutfit() {
   wear({ ...actor.defaultLook, skin: readLook(localStorage).skin })
 }
-export function save<K extends Exclude<keyof MascotLoadout, 'character' | 'vfxTheme'>>(
+export function save<K extends Exclude<keyof MascotLoadout, 'character' | 'vfxTheme' | 'stationMode'>>(
   field: K,
   value: MascotLoadout[K],
 ) {
-  if (Object.hasOwn(actor.defaultLook, field)) wear({ ...readLook(localStorage), [field]: value })
-  else localStorage.setItem(characterKey(field), String(value))
+  if (Object.hasOwn(actor.defaultLook, field)) {
+    const current = readStation()
+    restoreStation({ ...current.look, [field]: value }, field === 'desk' ? undefined : current.mode, current)
+  } else localStorage.setItem(characterKey(field), String(value))
 }
 
+// 快捷键另由 shortcutSettings 在系统确认注销后清除。
 export function restoreDefaults() {
-  wear(actor.defaultLook)
+  restoreStation(actor.defaultLook, undefined, { last: {}, resume: undefined })
   for (const field of [
     ...Object.keys(actor.options),
     'personality',
@@ -110,7 +111,6 @@ export function restoreDefaults() {
   localStorage.removeItem('app.location')
   localStorage.removeItem('app.display')
   localStorage.removeItem(controlsKey)
-  localStorage.removeItem('app.hideKey')
   localStorage.removeItem('app.dayCount')
   localStorage.removeItem('app.theme')
   localStorage.removeItem('app.performance')
@@ -118,10 +118,10 @@ export function restoreDefaults() {
     localStorage.setItem('inputStatus', 'disable')
 }
 
-export function watchPreferences(update: () => void, performanceChanged = update) {
+export function watchPreferences(update: (event: StorageEvent) => void, performanceChanged = update) {
   const refresh = (event: StorageEvent) => {
     const field = event.key
-    if (field === 'app.performance') return performanceChanged()
+    if (field === 'app.performance') return performanceChanged(event)
     if (field === null || field === 'app.character') migratePreferences(localStorage)
     else if (
       field !== controlsKey &&
@@ -130,7 +130,7 @@ export function watchPreferences(update: () => void, performanceChanged = update
       !field.startsWith(currentCharacter + '.')
     )
       return
-    update()
+    update(event)
   }
   window.addEventListener('storage', refresh)
   return () => window.removeEventListener('storage', refresh)

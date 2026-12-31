@@ -1,9 +1,9 @@
 import { invoke } from '@tauri-apps/api/core'
 import { display, setDisplay, displayDefaults } from '../storage/display'
-import { element, t } from './ui'
-import { slider, toggleRow } from './devices'
+import { element, t, toggleRow } from './ui'
+import { slider } from './devices'
 
-export function displaySettings(parent: HTMLElement, update: () => void) {
+export function displaySettings(parent: HTMLElement, refresh: () => void, resetView: () => void) {
   const options = display()
   element(parent, 'h2', '', t('桌宠模式', 'Companion mode'))
   const tabs = element(parent, 'div', 'segmented')
@@ -14,11 +14,11 @@ export function displaySettings(parent: HTMLElement, update: () => void) {
   }
   const hints = {
     interactive: t(
-      '可以拖动、抚摸猫咪，双击打开设置。',
-      'Drag or pet your cat. Double-click to open settings.',
+      '可以拖动、抚摸桌宠，双击打开设置。',
+      'Drag or pet your companion. Double-click to open settings.',
     ),
     work: t(
-      '点击穿透猫咪，保留键鼠响应。从托盘或菜单栏切回互动模式。',
+      '点击穿透桌宠，保留键鼠响应。从托盘或菜单栏切回互动模式。',
       'Clicks pass through. Switch back from the tray or menu bar.',
     ),
     hidden: t(
@@ -26,15 +26,16 @@ export function displaySettings(parent: HTMLElement, update: () => void) {
       'Hidden and paused. Restore via the tray or menu bar.',
     ),
   }
+  const hint = element(parent, 'p', 'hint', hints[options.mode])
   for (const mode of ['interactive', 'work', 'hidden'] as const) {
     const button = element(tabs, 'button', '', names[mode])
     button.setAttribute('aria-pressed', String(mode === options.mode))
     button.onclick = () => {
       setDisplay({ mode })
-      update()
+      for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab === button))
+      hint.textContent = hints[mode]
     }
   }
-  element(parent, 'p', 'hint', hints[options.mode])
   const group = element(parent, 'div', 'group display-group')
   slider(group, t('桌宠大小', 'Size'), 50, 200, options.size, (size) => setDisplay({ size }))
   slider(group, t('不透明度', 'Opacity'), 20, 100, options.opacity, (opacity) => setDisplay({ opacity }))
@@ -46,7 +47,7 @@ export function displaySettings(parent: HTMLElement, update: () => void) {
   ] as const)
     toggleRow(group, label, options[key], (value) => {
       setDisplay({ [key]: value })
-      if (key === 'flip') update()
+      if (key === 'flip') refresh()
     })
   const reset = element(
     parent,
@@ -56,8 +57,7 @@ export function displaySettings(parent: HTMLElement, update: () => void) {
   )
   reset.onclick = () => {
     setDisplay(displayDefaults)
-    localStorage.removeItem('app.location')
     void invoke('position')
-    update()
+    resetView()
   }
 }

@@ -2,44 +2,40 @@
 import { chromiumShell } from './headless.mjs'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
-import { pathToFileURL } from 'node:url'
+import { copyAssets } from './siteAssets.mjs'
+import { testSite } from './testSite.mjs'
 
 function bundle(dir) {
   cpSync('src', join(dir, 'src'), { recursive: true })
   cpSync('src-tauri/tauri.conf.json', join(dir, 'src-tauri/tauri.conf.json'))
   symlinkSync(resolve('node_modules'), join(dir, 'node_modules'), 'junction')
-  copyFileSync('src/settings/tapling.css', join(dir, 'tapling.css'))
+  copyAssets(dir)
+  // 基准在采样点注入脚本，不能自动执行正式入口。
   writeFileSync(
     join(dir, 'index.html'),
     '<!doctype html><meta charset=utf-8><link rel=stylesheet href=tapling.css><body>',
   )
   const file = join(dir, 'src/runtime/deskRuntime.ts')
   const code = readFileSync(file, 'utf8')
-  const entry = code.includes('function dispatchInput(') ? 'dispatchInput' : 'event => brain.onInput(event)'
-  const probe = code
-    .replaceAll('() => performance.now() / 1000', '$& + window.shiftClock')
-    .replace(
-      'hitTest = actor.render',
-      `
+  const session = join(dir, 'src/characters/cat/session.ts')
+  const instrumented = readFileSync(session, 'utf8')
+    .replace('clock() / 1000', '$& + window.shiftClock')
+    .replace('const vfx = new MascotVfx()', 'window.inspectPet = () => brain.snapshot(); $&')
+    .replace('hitTest = renderMascotScene', `
       window.framesDrawn.push(now)
       if (window.pending) {
         window.latencies.push(performance.now() - window.pending)
         window.pending = 0
       }
-      $&`,
-    )
-    .replace(
-      'const stopInput =',
-      `window.inspectPet = () => brain.snapshot()
-      window.inject = ${entry}
-      $&`,
-    )
-  for (const key of ['window.inject', 'window.framesDrawn', 'window.shiftClock'])
-    if (!probe.includes(key)) throw Error('未找到基准采样点 ' + key)
+      $&`)
+  const probe = code.replace('session.configure(next)', '$&; window.inject = dispatchInput')
+  for (const key of ['window.inject', 'window.framesDrawn', 'window.shiftClock', 'window.inspectPet'])
+    if (!probe.includes(key) && !instrumented.includes(key)) throw Error('未找到基准采样点 ' + key)
+  writeFileSync(session, instrumented)
   writeFileSync(file, probe)
   const out = join(dir, 'bench.js')
   execFileSync('bun', ['build', file, '--minify', '--outfile', out], {
@@ -81,11 +77,13 @@ function connect(child) {
 }
 
 // 此函数作为字符串送进测试页，保持合成负载独立于 Node 的计时器。
-function play(scene) {
+function play(scene, table) {
   clearInterval(window.keys)
   clearInterval(window.mouse)
-  const desk = scene === 'computer' ? 'computer' : 'rgb'
-  localStorage['cat.look'] = JSON.stringify({ skin: 'peach', desk })
+  const escape = scene === 'escape'
+  const desk = scene === 'computer' ? 'computer' : escape ? 'rose' : table
+  const stationMode = scene === 'twoPaws' ? 'typing' : scene === 'companion' ? 'companion' : undefined
+  localStorage['cat.look'] = JSON.stringify({ skin: 'peach', desk, stationMode })
   dispatchEvent(new StorageEvent('storage', { key: 'cat.look' }))
   let count = 0
   function emit(event) {
@@ -95,11 +93,14 @@ function play(scene) {
   if (scene === 'sleep') window.shiftClock += 100
   if (scene === 'sleep' || scene === 'idle') return
   window.keys = setInterval(() => {
-    const zone = count++ % 2 ? 'leftMid' : 'rightMid'
-    emit({ type: 'keyDown', zone })
-    emit({ type: 'keyUp', zone })
-  }, 70)
-  if (scene === 'typing') return
+    // 精确键帽索引 0 对应 Esc，连续两次按键之间留出完整的探身周期。
+    const zone = escape ? 'leftTop' : count % 2 ? 'leftMid' : 'rightMid'
+    const capX = escape ? 0 : undefined
+    count++
+    emit({ type: 'keyDown', zone, capX })
+    emit({ type: 'keyUp', zone, capX })
+  }, escape ? 380 : 70)
+  if (scene === 'typing' || scene === 'twoPaws') return
   window.mouse = setInterval(() => {
     emit({ type: 'mouseMove', nx: Math.sin(performance.now() / 110), ny: 0.4 })
     if (count % 7 === 0) {
@@ -114,8 +115,8 @@ function p95(values) {
   return +values.sort((a, b) => a - b)[Math.floor(values.length * 0.95)].toFixed(1)
 }
 
-async function measure(dir, script, send) {
-  const { targetId } = await send('Target.createTarget', { url: pathToFileURL(join(dir, 'index.html')).href })
+async function measure(url, script, send) {
+  const { targetId } = await send('Target.createTarget', { url })
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true })
   const call = (method, params) => send(method, params, sessionId)
   async function evaluate(expression) {
@@ -138,11 +139,20 @@ async function measure(dir, script, send) {
       script +
       ';void 0',
   )
+  for (let tries = 0; !(await evaluate('!!window.inject')); tries++) {
+    if (tries >= 100) throw Error('前端资源还未就绪')
+    await wait(20)
+  }
+  if (!(await evaluate("performance.getEntriesByType('resource').some(r => r.name.endsWith('/standard.png') && r.decodedBodySize > 0)")))
+    throw Error('未加载猫咪图集，无法比较正式绘制路径')
   const scenes = ['idle', 'typing', 'mixed', 'sleep']
+  if (process.argv.includes('--esc')) scenes.push('escape')
   if (script.includes('computer')) scenes.push('computer')
+  if (process.argv.includes('--stations')) scenes.push('twoPaws', 'companion')
   const result = {}
   for (const scene of scenes) {
-    await evaluate(`(${play})(${JSON.stringify(scene)})`)
+    const table = process.argv.includes('--wood') ? 'wood' : 'rgb'
+    await evaluate(`(${play})(${JSON.stringify(scene)},${JSON.stringify(table)})`)
     await wait(660)
     await evaluate('window.framesDrawn=[];window.latencies=[];window.pending=0;void 0')
     const start = await cpu()
@@ -165,7 +175,10 @@ async function measure(dir, script, send) {
   }
   // 测完再切换系统偏好。即使 change 尚未派送，第一下也不能生成浮字或波纹。
   if (scenes.includes('computer')) {
-    await evaluate('clearInterval(window.keys); clearInterval(window.mouse)')
+    // 额外场景可能以收桌结束，减少动态检查始终在键盘上执行。
+    await evaluate(`clearInterval(window.keys); clearInterval(window.mouse)
+      localStorage['cat.look'] = JSON.stringify({ skin: 'peach', desk: 'computer' })
+      dispatchEvent(new StorageEvent('storage', { key: 'cat.look' })); void 0`)
     await call('Emulation.setEmulatedMedia', {
       features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
     })
@@ -180,9 +193,10 @@ async function measure(dir, script, send) {
 }
 
 const dir = mkdtempSync(join(tmpdir(), 'tapling-perf-'))
-let child
+let child, site
 try {
   const script = bundle(dir)
+  site = await testSite(dir)
   child = spawn(
     chromiumShell(),
     ['--headless', '--remote-debugging-pipe', '--no-first-run', '--user-data-dir=' + join(dir, 'profile')],
@@ -190,8 +204,9 @@ try {
   )
   const timeout = setTimeout(() => child.kill(), 60000)
   timeout.unref()
-  console.log(JSON.stringify(await measure(dir, script, connect(child)), null, 2))
+  console.log(JSON.stringify(await measure(site.url, script, connect(child)), null, 2))
 } finally {
+  site?.close()
   if (child?.pid && child.exitCode === null && !child.signalCode) {
     const closed = once(child, 'close')
     child.kill()

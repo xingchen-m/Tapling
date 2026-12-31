@@ -1,0 +1,126 @@
+.stations .station-modes {
+  margin-bottom: 12px;
+}
+.station-modes button svg {
+  width: 16px;
+  height: 16px;
+}
+.stations .station-modes button {
+  white-space: nowrap;
+  min-height: 33px;
+}
+.stations .station-modes [aria-pressed='true'] {
+  color: var(--accent);
+}
+.station-demo,
+.station-rest {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  border-radius: 13px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 13px 14px;
+}
+.station-intro {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+}
+.station-intro span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.station-demo .trial-tools {
+  margin: 0;
+  align-items: center;
+  gap: 12px;
+}
+.station-demo .trial-area {
+  grid-column: 1 / -1;
+  margin: 5px 1px 0;
+  padding: 16px 6px;
+  font-size: 13px;
+}
+.sample-keys {
+  display: flex;
+  gap: 5px;
+}
+.sample-keys .sample-key {
+  min-width: 31px;
+  height: 29px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 550;
+  background: var(--group);
+  box-shadow: 0 2px 0 var(--line);
+  padding: 0 7px;
+  transition: transform .08s, color .08s, border-color .08s;
+}
+.sample-keys .sample-key:hover {
+  color: var(--accent);
+  border-color: var(--stroke);
+}
+.sample-keys .sample-key:active {
+  box-shadow: none;
+  transform: translateY(2px);
+}
+.station-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 13px 0 9px;
+}
+.stations .station-title h2 {
+  margin: 0;
+}
+.station-title .station-input {
+  font-size: 12px;
+  color: var(--accent);
+  border-radius: 6px;
+  gap: 3px;
+  padding: 4px 2px 4px 6px;
+}
+.station-input[data-enabled='true']::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-right: 3px;
+  background: #34ba59;
+  border-radius: 50%;
+}
+.station-input svg {
+  width: 13px;
+  height: 13px;
+  transform: rotate(-90deg);
+}
+.stations .station-grid {
+  gap: 11px;
+}
+.stations .station-grid:has(> :nth-child(7)) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.station-grid .card canvas {
+  height: 104px;
+  object-fit: contain;
+}
+.station-rest {
+  grid-template-columns: 35% minmax(0,1fr);
+  gap: 20px;
+}
+.station-rest canvas {
+  width: 100%;
+}
+.station-rest strong {
+  font-size: 15px;
+}
+.station-rest p {
+  margin: 6px 0 12px;
+}
+.station-moves {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

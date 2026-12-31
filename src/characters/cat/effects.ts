@@ -32,12 +32,12 @@ export class MascotVfx {
   private lastStrike = 0
   react(
     snap: Readonly<MascotSnapshot>,
-    loadout: Pick<MascotLoadout, 'effects' | 'vfxTheme'>,
+    loadout: Pick<MascotLoadout, 'effects' | 'vfxTheme' | 'stationMode'>,
     reduced: boolean,
   ) {
     const changed = snap.strikeId !== this.lastStrike
     this.lastStrike = snap.strikeId
-    if (reduced || loadout.effects === 'off' || !loadout.vfxTheme) {
+    if (reduced || loadout.stationMode === 'companion' || loadout.effects === 'off' || !loadout.vfxTheme) {
       if (this.bursts.count) this.bursts.clear()
       return
     }

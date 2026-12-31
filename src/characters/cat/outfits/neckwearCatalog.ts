@@ -58,6 +58,8 @@ export function drawBellCollar(ctx: CanvasRenderingContext2D, pose: ScarfPose, l
     // 弹性摆动金铃铛
     ctx.save()
     ctx.translate(0, 18)
+    // 领圈随桌面透视压扁，铃铛垂下后仍为圆形。
+    ctx.scale(pose.depth / pose.radius, 1)
     ctx.rotate(swing * 0.24)
     const gold = dye(ctx, -18, 0, 18, 34, '#fff7b5', '#ffd147', '#d48215')
     circle(ctx, 0, 17, 17.5, gold, '#7d4a14', 3.2)
@@ -110,6 +112,7 @@ export function drawGoldChain(ctx: CanvasRenderingContext2D, pose: ScarfPose, la
     // 正中闪亮大金坠（¥/$ 风星芒）
     ctx.save()
     ctx.translate(0, 26)
+    ctx.scale(pose.depth / pose.radius, 1)
     ctx.rotate(swing * 0.16)
     circle(ctx, 0, 13, 14, gold, edge, 3)
     circle(ctx, 0, 13, 9.5, '#ffcf3d', '#a66212', 1.6)
