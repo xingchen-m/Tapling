@@ -1,7 +1,7 @@
 import type { DesktopFrame } from '../../engine/input/desktop'
 import type { MascotPersonality } from '../../shared/model'
 import { clamp, smooth, temperament, type Beat, type Side } from './behavior'
-import { deskTarget } from './desk'
+import { deskEdge, deskTarget } from './desk'
 
 export interface PoseInput {
   beat: Beat
@@ -55,35 +55,47 @@ export function pose(input: PoseInput) {
   const typing = board.lit.length > 0 && !dragging
   const impact = typing && !reduced ? 2.1 : 0
   const foot = companion ? 0 : -28
+  const left = deskTarget(-1, board, both)
+  const right = deskTarget(1, board, both)
+  // 一爪留在鼠标上时，另一爪够到对侧按键要先移肩。键心和鼠标位置不跟着身体移动。
+  const mouseSide = board.settings.right ? 1 : -1
+  const key = mouseSide > 0 ? left : right
+  const reach = companion || both || reduced || dragging || !key.press ? 0
+    : mouseSide * smooth(-8, 30, key.x * mouseSide)
   const faceX = input.gazeX * trait.gaze
   const faceY = input.gazeY * trait.gaze
   const jump = 7 * panic + wave * (3 + Math.abs(phase(p * 13)) * 4)
-  const lean = shake + rub * side * 6 + (wave || palm) * -side * 5 + peek * -12 + tilt * 47
+  const lean = shake + rub * side * 6 + (wave || palm) * -side * 5 + peek * -12 + tilt * 47 + reach * 17
   const headX = mix(lean + faceX * 1.8, -49 - kick * 1.4, roll)
-  const headY = mix(-17 + breathe + pressure + impact - jump + 22 * rest + 7 * cool +
-    hug * (4 + phase(p * 15) * 2) + hide * 10 - peek * 11 + rub * 4, foot - 1 - Math.abs(kick) * 2, roll)
-  const headAngle = tilt + rub * side * (0.18 + phase(p * 8) * 0.07) - 0.58 * roll + kick * 0.036 +
+  const headY = mix(-17 + breathe + pressure + impact + Math.abs(reach) * 4 - jump + 22 * rest + 7 * cool +
+    hug * ((companion ? 4 : -6) + phase(p * 15) * 2) + hide * 10 - peek * 11 + rub * 4, foot - 1 - Math.abs(kick) * 2, roll)
+  const headAngle = tilt + reach * 0.13 + rub * side * (0.18 + phase(p * 8) * 0.07) - 0.58 * roll + kick * 0.036 +
     hug * (0.1 + phase(p * 12) * 0.12) + wave * 0.095 - rest * 0.09 - peek * 0.16 - palm * side * 0.055
   const squash = pressure * 0.009 + cool * 0.07 + rest * 0.09 - panic * 0.06
   const headSize = 1 - 0.21 * roll
   const tail = phase(time * (trait.wag + heat * 6 + joy * 4 + panic * 12)) * (0.20 + joy * 0.13) * (1 - rest * 0.8)
   const fishX = mix(hug * 3 + hide * 4, 14 + kick * 3, roll)
-  const fishY = mix((companion ? 45 : 55) - (companion ? 17 : 35) * hug - (companion ? 40 : 50) * hide +
-    peek * 13 + (companion && typing ? 3 : 0) + rest * 7, foot - 6 - Math.abs(kick) * 3, roll)
-  const fishAngle = -0.08 + hug * phase(p * 12) * 0.1 + hide * 0.2 - roll * 0.32 + kick * 0.08
+  // 先把爪子放到桌沿，再从桌后拿起鱼。侧躺时压低鱼尾，留出后脚的轮廓。
+  const gripAt = 0.42
+  const grip = smooth(0, gripAt, fish)
+  const carryY = companion ? 45 - 17 * hug - 40 * hide + (typing ? 3 : 0) + rest * 7
+    : 60 - 47 * smooth(gripAt, 1, fish) - 7 * hide
+  const fishY = mix(carryY + peek * 13, foot + 2 - Math.abs(kick) * 3, roll)
+  const fishAngle = -0.08 + hug * phase(p * 12) * 0.1 + hide * 0.2 + roll * 0.14 + kick * 0.08
 
   function arm(s: Side) {
-    const target = deskTarget(s, board, both)
+    const target = s < 0 ? left : right
     let x = target.x
     let y = target.y
     let press = target.press
     const knead = companion && (s < 0 ? board.leftContact : board.rightContact) >= 0
     if (fish > 0) {
       const touch = (knead || (companion && board.pressed && s === side)) ? 1 : 0
-      const fx = s * 25 + fishX - roll * (s < 0 ? 1 : 38)
-      const fy = fishY + s * 23 * fishAngle + touch * 8 - 6 + roll * s * 19 + hug * 2
-      x = mix(x, fx, fish)
-      y = mix(y, fy, fish)
+      const fx = fishX + mix(s * 25, s < 0 ? -12 : 4, roll)
+      const fy = (companion ? fishY : Math.min(deskEdge, fishY)) + s * 23 * fishAngle
+        + touch * 8 - 6 + roll * s * 16 + hug * 2
+      x = mix(x, fx, grip)
+      y = mix(y, fy, grip)
       press = touch
     }
     if (!companion) {
@@ -101,7 +113,7 @@ export function pose(input: PoseInput) {
       press = 0
     }
     return {
-      sx: mix(s * 37 + lean * 0.55, -20 + s * 2, roll),
+      sx: mix(s * 37 + lean * 0.55 + (s === mouseSide ? 0 : reach * 15), -20 + s * 2, roll),
       sy: mix(12 + pressure * 0.6 - jump * 0.4 + rest * 9, foot + 17 + s * 14, roll),
       x, y, press, pad: Math.max(panic, up),
     }
@@ -127,8 +139,8 @@ export function hindTarget(p: PuffPose, s: Side) {
   return {
     sx: mix(26 * s, 42 + s * 8, p.roll),
     sy: mix(53, p.foot + 29 + s * 9, p.roll),
-    x: mix(s * 28, 60 + s * 15 + push * 10, p.roll),
-    y: mix(68, p.foot - 3 - push * 30 + s * 6, p.roll),
+    x: mix(s * 28, s < 0 ? 45 + push * 6 : 82 - push * 4, p.roll),
+    y: mix(68, p.foot - (s < 0 ? 21 : 8) - push * 31, p.roll),
     pad: 1, press: 0,
   }
 }

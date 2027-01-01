@@ -17,6 +17,7 @@ const code = execFileSync(
         const source = await Bun.file(path).text()
         return {loader:'ts',contents:source
           .replace('const vfx = new MascotVfx()', 'window.__catProbe = {brain, hit:(x,y)=>hitTest(x,y)}; $&')
+          .replace('drawPuff(ctx', 'window.__puffPose = {move:beat.move, side:beat.side, roll:last.roll, contact:board.contact, pressed:board.pressed}; $&')
           .replace('session.configure(next)', '$&; window.__motionProbe = {...window.__catProbe, dispatchInput, draw}')
           .replace('const clothes = wear(', 'window.__motionPosture = {y:pose.y, eye:pose.leftEye, reach:moment?.reach ?? 0, lit:snap.computer?.lit.length}; const clothes = wear(')}
       })
@@ -38,14 +39,17 @@ try {
   await page.route('**/*', (route) =>
     route.request().resourceType() === 'image' ? route.fallback() : route.fulfill({
       contentType: 'text/html',
-      body: '<!doctype html><style>*{margin:0}canvas{width:260px;height:220px}</style><body>',
+      body: '<!doctype html><style>*{margin:0}canvas{width:100vw;height:100vh}</style><body>',
     }),
   )
   await page.goto('http://tapling.test/')
   await page.evaluate(() => {
     window.__TAURI_INTERNALS__ = {
       metadata: { currentWindow: { label: 'main' } },
-      invoke: async () => false,
+      invoke: async command => {
+        if (command === 'drag') window.drags++
+        return false
+      },
       transformCallback: () => 1,
       unregisterCallback: () => {},
     }
@@ -157,7 +161,58 @@ try {
     assert.ok(result.wakeKeyLit && sleeping === 0 && waking > 0 && waking < 0.1 && awake > 0.8,
       '睡醒时首帧亮键，随后逐渐睁眼')
     assert.ok(result.highFive > 0.8 && result.cuddle > 0.25, '连续点按不应重置击掌和抚摸进度')
+    await checkPuffPointer(page)
+    assert.deepEqual(errors, [])
   }
 } finally {
   await browser.close()
+}
+
+// 只向无头页面发送指针事件。抱鱼是 CSS 镜像，键鼠桌则换边并保留键序。
+async function checkPuffPointer(page) {
+  const advance = ms => page.evaluate(ms => {
+    window.__motionProbe.draw((window.__motionClock += ms))
+    return window.__puffPose
+  }, ms)
+  for (const size of [0.5, 1, 2]) for (const flip of [false, true]) {
+    await page.setViewportSize({ width: 260 * size, height: 220 * size })
+    await page.evaluate(flip => {
+      window.drags = 0
+      localStorage['app.character'] = 'puff'
+      localStorage['app.display'] = JSON.stringify({ flip })
+      localStorage['puff.look'] = JSON.stringify({ stationMode: 'companion' })
+      dispatchEvent(new StorageEvent('storage', { key: 'app.character' }))
+      dispatchEvent(new Event('resize'))
+    }, flip)
+    const point = (x, y) => [
+      Math.round(size * (130 + (flip ? -x : x) * 220 / 210)), Math.round(size * (110 + y * 220 / 210)),
+    ]
+    const tap = async (x, y) => {
+      await page.mouse.click(...point(x, y))
+      return advance(16)
+    }
+    for (const side of [-1, 1]) {
+      const hand = await tap(side * 25, side < 0 ? 48 : 45)
+      assert.equal(hand.move, 'highFive')
+      assert.equal(hand.side, side)
+      await advance(1200)
+    }
+    assert.equal((await tap(0, 55)).move, 'kick')
+    assert.ok((await advance(1000)).roll > 0.98)
+    await page.mouse.move(...point(-47, -9))
+    await page.mouse.down()
+    await page.mouse.move(...point(-20, -8), { steps: 3 })
+    await page.mouse.up()
+    assert.equal(await page.evaluate(() => window.drags), 1)
+    assert.equal((await advance(200)).move, undefined, '拖动后不补播点击')
+    await page.evaluate(() => {
+      localStorage['puff.look'] = JSON.stringify({ stationMode: 'pointer' })
+      dispatchEvent(new StorageEvent('storage', { key: 'puff.look' }))
+    })
+    await advance(300)
+    assert.equal((await tap(flip ? 72 : -30, 46)).contact, 0, '换边后 Esc 仍在键盘左上角')
+    await advance(300)
+    assert.equal((await tap(-75, 75)).pressed, 1)
+  }
+  console.log('毛球 50%、100%、200% 正向及镜像击掌、抱鱼、拖动与键鼠命中通过')
 }

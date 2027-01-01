@@ -6,8 +6,8 @@ import type { MascotLoadout } from '../../shared/types'
 import { characters } from '../registry'
 import { puff } from './definition'
 import { PuffBehavior, type Beat } from './behavior'
-import { deskTarget, keys } from './desk'
-import { followPose, hindTarget, pose } from './pose'
+import { deskEdge, deskTarget, keys } from './desk'
+import { followPose, hindTarget, pose, type PoseInput } from './pose'
 
 function look(partial: Partial<MascotLoadout> = {}): MascotLoadout {
   return {
@@ -23,9 +23,9 @@ function behavior(overrides: Partial<MascotLoadout> = {}, preview = false) {
   return brain
 }
 
-function frame(beat: Beat, time = 0, board = new DesktopInput().frame(time)) {
-  return pose({ board, beat, companion: true, both: true, personality: 'playful', time, blink: 1,
-    gazeX: 0, gazeY: 0, reduced: false, dragging: false, dragVx: 0, pressed: false })
+function frame(beat: Beat, options: Partial<PoseInput> = {}) {
+  return pose({ board: new DesktopInput().frame(0), beat, companion: true, both: true, personality: 'playful',
+    time: 0, blink: 1, gazeX: 0, gazeY: 0, reduced: false, dragging: false, dragVx: 0, pressed: false, ...options })
 }
 
 describe('毛球', () => {
@@ -128,6 +128,60 @@ describe('毛球', () => {
     expect(first.headX).toBeGreaterThan(last.headX)
     expect(first.headX).toBeLessThan(rest.headX)
     expect(followPose(last, rest, 1)).toBe(rest)
+  })
+
+  it.each([false, true])('鼠标在右侧=%s 时探身够远键，落键首帧仍踩准两个目标', right => {
+    const pc = new DesktopInput()
+    pc.configure({ ...controlDefaults, right })
+    const beat = behavior().sample(0, false, false)
+    const idle = frame(beat, { board: pc.frame(0), companion: false, both: false })
+    pc.input({ type: 'mouseDown', button: 'left' }, 0)
+    pc.input({ type: 'keyDown', zone: right ? 'backspace' : 'leftTop', capX: capIndex(right ? 'Backspace' : 'Escape') }, 0)
+    const board = pc.frame(0.01)
+    const options = { board, companion: false, both: false }
+    const target = frame(beat, options)
+    const first = followPose(idle, target, 0.016)
+    expect(first.left).toMatchObject(deskTarget(-1, board, false))
+    expect(first.right).toMatchObject(deskTarget(1, board, false))
+    expect(target.headX * (right ? 1 : -1)).toBeGreaterThan(10)
+    const arm = right ? target.left : target.right
+    expect(Math.abs(arm.x - arm.sx)).toBeLessThan(50)
+    expect(frame(beat, { ...options, reduced: true }).headX).toBe(0)
+    expect(frame(beat, { ...options, both: true }).headX).toBe(0)
+  })
+
+  it('键鼠桌先收爪再提鱼，输入打断后不再占住键盘', () => {
+    const brain = behavior()
+    brain.play('manner', 'preview', 0)
+    const desk = { companion: false, both: false }
+    const ready = frame(brain.sample(0.27, false, false), desk)
+    expect(ready.fishY).toBeGreaterThan(deskEdge + 20)
+    expect(ready.left.y).toBeLessThan(deskEdge)
+    expect(ready.right.y).toBeLessThan(deskEdge)
+    const held = frame(brain.sample(0.7, false, false), desk)
+    expect(held.fishY).toBeLessThan(deskEdge)
+    const pc = new DesktopInput()
+    pc.input({ type: 'keyDown', zone: 'leftMid' }, 0.71)
+    brain.input(0.71, true)
+    const board = pc.frame(0.72)
+    const first = followPose(held, frame(brain.sample(0.72, true, false), { ...desk, board, both: true }), 0.02)
+    expect(first.fish).toBe(0)
+    expect(first.left).toMatchObject(deskTarget(-1, board, true))
+  })
+
+  it('拖动打断抱鱼，松开后不补播，下一次按键立即响应', () => {
+    let now = 0
+    const session = puff.createSession({ now: () => now, preview: true, checking: false })
+    session.configure(look({ stationMode: 'companion' }))
+    session.preview?.('kick')
+    expect(session.active).toBe(true)
+    now = 1000
+    session.drag?.(true, 1)
+    session.drag?.(false)
+    expect(session.active).toBe(false)
+    expect(session.input?.({ type: 'keyDown', zone: 'leftMid' })).toBe(true)
+    expect(session.active).toBe(true)
+    session.dispose()
   })
 
   it('左右同时按键、组合键回退和鼠标短按共用设备状态', () => {

@@ -9,6 +9,9 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { copyAssets } from './siteAssets.mjs'
 import { testSite } from './testSite.mjs'
 
+const puff = process.argv.includes('--puff')
+const character = puff ? 'puff' : 'cat'
+
 function bundle(dir) {
   cpSync('src', join(dir, 'src'), { recursive: true })
   cpSync('src-tauri/tauri.conf.json', join(dir, 'src-tauri/tauri.conf.json'))
@@ -21,19 +24,22 @@ function bundle(dir) {
   )
   const file = join(dir, 'src/runtime/deskRuntime.ts')
   const code = readFileSync(file, 'utf8')
-  const session = join(dir, 'src/characters/cat/session.ts')
-  const instrumented = readFileSync(session, 'utf8')
-    .replace('clock() / 1000', '$& + window.shiftClock')
-    .replace('const vfx = new MascotVfx()', 'window.inspectPet = () => brain.snapshot(); $&')
-    .replace('hitTest = renderMascotScene', `
-      window.framesDrawn.push(now)
+  const session = join(dir, 'src/characters', character, 'session.ts')
+  const source = readFileSync(session, 'utf8')
+  const setup = puff
+    ? source.replace('look = next', '$&; window.inspectPet = () => look.stationMode')
+    : source.replace('clock() / 1000', '$& + window.shiftClock')
+        .replace('const vfx = new MascotVfx()', 'window.inspectPet = () => brain.snapshot(); $&')
+  const instrumented = setup.replace(puff ? 'drawPuff(ctx' : 'hitTest = renderMascotScene', `
+      window.framesDrawn.push(${puff ? 'frame.now' : 'now'})
       if (window.pending) {
         window.latencies.push(performance.now() - window.pending)
         window.pending = 0
       }
       $&`)
   const probe = code.replace('session.configure(next)', '$&; window.inject = dispatchInput')
-  for (const key of ['window.inject', 'window.framesDrawn', 'window.shiftClock', 'window.inspectPet'])
+  if (!puff && !instrumented.includes('window.shiftClock')) throw Error('未找到睡眠时钟')
+  for (const key of ['window.inject', 'window.framesDrawn', 'window.inspectPet'])
     if (!probe.includes(key) && !instrumented.includes(key)) throw Error('未找到基准采样点 ' + key)
   writeFileSync(session, instrumented)
   writeFileSync(file, probe)
@@ -77,14 +83,15 @@ function connect(child) {
 }
 
 // 此函数作为字符串送进测试页，保持合成负载独立于 Node 的计时器。
-function play(scene, table) {
+function play(scene, table, character) {
   clearInterval(window.keys)
   clearInterval(window.mouse)
   const escape = scene === 'escape'
   const desk = scene === 'computer' ? 'computer' : escape ? 'rose' : table
   const stationMode = scene === 'twoPaws' ? 'typing' : scene === 'companion' ? 'companion' : undefined
-  localStorage['cat.look'] = JSON.stringify({ skin: 'peach', desk, stationMode })
-  dispatchEvent(new StorageEvent('storage', { key: 'cat.look' }))
+  const key = character + '.look'
+  localStorage[key] = JSON.stringify({ skin: character === 'puff' ? 'cream' : 'peach', desk, stationMode })
+  dispatchEvent(new StorageEvent('storage', { key }))
   let count = 0
   function emit(event) {
     if (!window.pending) window.pending = performance.now()
@@ -135,6 +142,7 @@ async function measure(url, script, send) {
     (await call('Performance.getMetrics')).metrics.find((m) => m.name === 'ThreadTime').value
   await wait(260)
   await evaluate(
+    `localStorage['app.character'] = '${character}';` +
     'window.framesDrawn=[];window.latencies=[];window.pending=window.shiftClock=0;Math.random=()=>0.51;' +
       script +
       ';void 0',
@@ -143,16 +151,20 @@ async function measure(url, script, send) {
     if (tries >= 100) throw Error('前端资源还未就绪')
     await wait(20)
   }
-  if (!(await evaluate("performance.getEntriesByType('resource').some(r => r.name.endsWith('/standard.png') && r.decodedBodySize > 0)")))
-    throw Error('未加载猫咪图集，无法比较正式绘制路径')
-  const scenes = ['idle', 'typing', 'mixed', 'sleep']
-  if (process.argv.includes('--esc')) scenes.push('escape')
-  if (script.includes('computer')) scenes.push('computer')
-  if (process.argv.includes('--stations')) scenes.push('twoPaws', 'companion')
+  const scenes = puff ? ['idle', 'mixed', 'companion'] : ['idle', 'typing', 'mixed', 'sleep']
+  if (!puff) {
+    if (!(await evaluate("performance.getEntriesByType('resource').some(r => r.name.endsWith('/standard.png') && r.decodedBodySize > 0)")))
+      throw Error('未加载猫咪图集，无法比较正式绘制路径')
+    if (process.argv.includes('--esc')) scenes.push('escape')
+    if (script.includes('computer')) scenes.push('computer')
+    if (process.argv.includes('--stations')) scenes.push('twoPaws', 'companion')
+  }
   const result = {}
   for (const scene of scenes) {
-    const table = process.argv.includes('--wood') ? 'wood' : 'rgb'
-    await evaluate(`(${play})(${JSON.stringify(scene)},${JSON.stringify(table)})`)
+    const table = puff ? 'computer' : process.argv.includes('--wood') ? 'wood' : 'rgb'
+    await evaluate(`(${play})('${scene}', '${table}', '${character}')`)
+    if (puff && await evaluate('window.inspectPet()') !== (scene === 'companion' ? 'companion' : 'pointer'))
+      throw Error('毛球未切换到预期玩法 ' + scene)
     await wait(660)
     await evaluate('window.framesDrawn=[];window.latencies=[];window.pending=0;void 0')
     const start = await cpu()

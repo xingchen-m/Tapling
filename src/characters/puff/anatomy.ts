@@ -1,7 +1,7 @@
 import type { DesktopFrame } from '../../engine/input/desktop'
 import type { MascotHat } from '../../shared/model'
 import type { Side } from './behavior'
-import { drawDesk, drawKeyHint } from './desk'
+import { deskEdge, drawDesk, drawKeyHint } from './desk'
 import { fill, oval, path, rim, shape, stageScale, stroke, type Ctx, type PuffHits } from './drawing'
 import { drawHead } from './face'
 import { hindTarget, mix, type PuffPose } from './pose'
@@ -109,9 +109,9 @@ function fish(ctx: Ctx, p: PuffPose, dark: boolean, hits?: PuffHits) {
   oval(ctx, -32, 2, 4.2, 2.6, '#ff9476')
   stroke(ctx, 'M-49 3Q-44 8 -40 3M-6 10L-5 14M2 9L3 13M10 8L11 11', ink, 2.2)
   shape(ctx, 'M-10 -2Q-4 9 9 2Q4 -5 -10 -2Z', '#ffac5f', ink, 2.4)
-  hits?.mark('fish', fin)
-  hits?.mark('fish', end)
-  hits?.mark('fish', toy)
+  hits?.mark('fish', fin, true)
+  hits?.mark('fish', end, true)
+  hits?.mark('fish', toy, true)
   ctx.restore()
 }
 
@@ -148,6 +148,12 @@ function accents(ctx: Ctx, p: PuffPose, skin: PuffSkin) {
   }
 }
 
+function clipAtDesk(ctx: Ctx) {
+  ctx.beginPath()
+  ctx.rect(-122, -110, 244, 110 + deskEdge)
+  ctx.clip()
+}
+
 export function drawPuff(
   ctx: Ctx, width: number, height: number, p: PuffPose, board: DesktopFrame, companion: boolean,
   skin: PuffSkin, hat: MascotHat, dark: boolean, hits?: PuffHits,
@@ -155,17 +161,13 @@ export function drawPuff(
   ctx.clearRect(0, 0, width, height)
   ctx.save()
   const scale = stageScale(width, height)
-  hits?.begin(ctx, companion ? Infinity : height / 2 + 36 * scale)
+  hits?.begin(ctx, companion ? Infinity : height / 2 + deskEdge * scale)
   ctx.translate(width / 2, height / 2)
   ctx.scale(scale, scale)
   ctx.lineCap = ctx.lineJoin = 'round'
   if (companion) oval(ctx, 0, 80, 72, 6.2, 'rgba(67, 41, 35, 0.12)')
   ctx.save()
-  if (!companion) {
-    ctx.beginPath()
-    ctx.rect(-122, -110, 244, 146)
-    ctx.clip()
-  }
+  if (!companion) clipAtDesk(ctx)
   tail(ctx, p, skin, dark, hits)
   torso(ctx, p, skin, dark, hits)
   if (companion || p.roll > 0.01) legs(ctx, p, skin, dark, hits)
@@ -179,7 +181,7 @@ export function drawPuff(
   drawHead(ctx, p, skin, hat, dark, hits)
   if (p.fish > 0.01) {
     ctx.save()
-    ctx.globalAlpha *= p.fish
+    if (!companion) clipAtDesk(ctx)
     fish(ctx, p, dark, hits)
     ctx.restore()
   }

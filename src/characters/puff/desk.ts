@@ -9,6 +9,7 @@ const rows = [
   ['KeyA', 'KeyS', 'KeyD', 'KeyG', 'KeyJ', 'KeyK', 'Enter'],
   ['ShiftLeft', 'KeyZ', 'Space', 'ArrowLeft', 'ArrowRight'],
 ]
+export const deskEdge = 36
 
 // 小键盘上 19 个可点的键。命中、亮起和爪尖共用键心，空格为三倍宽。
 export const keys = rows.flatMap((row, y) => {
