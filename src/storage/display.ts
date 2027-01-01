@@ -3,6 +3,7 @@ export const displayDefaults = {
   size: 100,
   opacity: 100,
   top: true,
+  exceptions: [] as string[],
   snap: true,
   flip: false,
   fade: true,
@@ -14,6 +15,10 @@ export function display(): Display {
   const result = { ...displayDefaults }
   try {
     const data = JSON.parse(localStorage.getItem(displayKey) ?? '{}')
+    if (Array.isArray(data.exceptions)) {
+      result.exceptions = data.exceptions.filter((name: unknown) =>
+        typeof name === 'string' && /^[^\\/]+\.exe$/i.test(name))
+    }
     if (data.mode === 'work' || data.mode === 'hidden') result.mode = data.mode
     if (result.mode === 'work' || (result.mode === 'hidden' && data.restoreMode === 'work'))
       result.restoreMode = 'work'

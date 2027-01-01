@@ -153,3 +153,17 @@ it('重启只恢复保存的快捷键，设置页关闭它时主窗口不会再�
   ])
   dispose()
 })
+
+it('置顶例外保存后重启仍生效，清空名单会通知原生窗口', async () => {
+  const app = setup({ exceptions: [null, 'bad', 'Game.exe'] })
+  expect(display().top).toBe(true)
+  expect(display().exceptions).toEqual(['Game.exe'])
+  app.change({ opacity: 70 })
+  const dispose = app.mount()
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('configure_display',
+    expect.objectContaining({ top: true, exceptions: ['Game.exe'] })))
+  app.change({ exceptions: [] })
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('configure_display',
+    expect.objectContaining({ top: null, exceptions: [] })))
+  dispose()
+})

@@ -1,3 +1,6 @@
+#[cfg(windows)]
+#[path = "foreground.rs"]
+pub mod foreground;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Mutex,
@@ -23,6 +26,7 @@ impl PetTop {
     }
 }
 
+#[cfg(not(windows))]
 pub fn settings_focus(app: &AppHandle, focused: bool) {
     if let Some(pet) = app.get_webview_window("main") {
         let _ = pet.set_always_on_top(app.state::<PetTop>().effective(focused));
@@ -58,6 +62,7 @@ pub async fn configure_display(
     window: WebviewWindow,
     mode: Option<String>,
     top: Option<bool>,
+    exceptions: Option<Vec<String>>,
     size: Option<u32>,
 ) -> tauri::Result<()> {
     if window.label() != "main" {
@@ -67,12 +72,20 @@ pub async fn configure_display(
         let ratio = f64::from(size.clamp(50, 200)) / 100.;
         window.set_size(LogicalSize::new(260. * ratio, 220. * ratio))?;
     }
+    #[cfg(windows)]
+    if let Some(names) = exceptions {
+        *window.state::<foreground::Rules>().0.lock().unwrap() = names;
+    }
+    #[cfg(not(windows))]
+    let _ = exceptions;
     if let Some(top) = top {
         let preference = window.state::<PetTop>();
         preference.0.store(top, Ordering::Relaxed);
+        #[cfg(not(windows))]
         let editing = window
             .get_webview_window("settings")
             .is_some_and(|panel| panel.is_focused().unwrap_or(false));
+        #[cfg(not(windows))]
         window.set_always_on_top(preference.effective(editing))?;
     }
     if let Some(mode) = mode {

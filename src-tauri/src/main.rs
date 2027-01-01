@@ -233,6 +233,7 @@ fn main() {
         .manage(display::Desktop::default())
         .manage(display::PetTop::default())
         .on_window_event(|window, event| {
+            #[cfg(not(windows))]
             if window.label() == "settings" {
                 match event {
                     tauri::WindowEvent::Focused(focused) => {
@@ -280,6 +281,11 @@ fn main() {
             }
             if let Some(window) = app.get_webview_window("main") {
                 display::bottom_right(&window, false)?;
+                #[cfg(windows)]
+                {
+                    app.manage(display::foreground::Rules::default());
+                    display::foreground::watch(window);
+                }
             }
             let tray = TrayIconBuilder::new().tooltip(&app.package_info().name);
             #[cfg(target_os = "macos")]

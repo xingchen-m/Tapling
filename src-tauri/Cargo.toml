@@ -20,3 +20,4 @@ objc2-service-management = { version = "0.3.2", default-features = false, featur
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.56"
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }

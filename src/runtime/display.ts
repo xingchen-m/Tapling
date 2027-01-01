@@ -75,8 +75,9 @@ export function mountDisplay(
         const size = applied?.size === next.size ? null : next.size
         const mode = applied?.mode === next.mode ? null : next.mode
         const top = applied?.top === next.top ? null : next.top
-        if (size !== null || mode !== null || top !== null)
-          await invoke('configure_display', { mode, top, size })
+        const changedRules = JSON.stringify(applied?.exceptions) !== JSON.stringify(next.exceptions)
+        if (size !== null || mode !== null || top !== null || changedRules)
+          await invoke('configure_display', { mode, top, size, ...(changedRules ? { exceptions: next.exceptions } : {}) })
         const show = applied?.mode === 'hidden' && next.mode !== 'hidden'
         if (reset || size !== null || applied?.snap !== next.snap || show)
           await settle(next.snap, !applied && !reset, reset)
